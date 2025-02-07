@@ -1,0 +1,41 @@
+{
+  "name": "forexp",
+  "version": "2.0.1",
+  "description": "Forest Explorer is an easy-to-use web application for navigating semantic forest datasets",
+  "source": "src/index.html",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "author": "Guillermo Vega-Gorgojo",
+  "license": "ISC",
+  "devDependencies": {
+    "@parcel/resolver-default": "^2.13.3",
+    "parcel": "^2.13.3",
+    "parcel-reporter-static-files-copy": "^1.5.3",
+    "process": "^0.11.10",
+    "svgo": "^3.3.2"
+  },
+  "dependencies": {
+    "@parcel/optimizer-terser": "^2.13.3",
+    "@turf/turf": "^7.2.0",
+    "bootstrap": "^5.3.3",
+    "bootstrap-icons": "^1.11.3",
+    "chart.js": "^4.4.7",
+    "exceljs": "^4.4.0",
+    "file-saver": "^2.0.5",
+    "firebase": "^11.2.0",
+    "jsoncrush": "^1.1.8",
+    "jszip": "^3.10.1",
+    "leaflet": "^1.9.4",
+    "leaflet-draw": "^1.0.4",
+    "leaflet.locatecontrol": "^0.83.1",
+    "mix-css-color": "^0.2.0",
+    "mustache": "^4.2.0",
+    "nouislider": "^15.8.1",
+    "shepherd.js": "^14.4.0",
+    "wkt": "^0.1.1"
+  },
+  "staticFiles": {
+    "staticPath": "src/app/images"
+  }
+}

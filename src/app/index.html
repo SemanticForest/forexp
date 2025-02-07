@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" id="miviewport" content="width=device-width, initial-scale=1, maximum-scale=1, shrink-to-fit=no">
+    
+    <meta name="description" content="Forest Explorer is a web application for browsing Spanish and Portuguese forestry datasets.">
+    <meta name="author" content="Guillermo Vega-Gorgojo">
+    
+    <meta property="og:title" content="Map - Forest Explorer">
+    <meta property="og:url" content="https://forestexplorer.gsic.uva.es/map">
+    <meta property="og:description" content="Forest Explorer is a web application for browsing Spanish and Portuguese forestry datasets.">
+    <meta property="og:image" content="./images/snapshot0.png">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="en_US">
+	<meta property="og:locale:alternate" content="es_ES">
+
+    <link rel="shortcut icon" href="../favicon.ico" type="image/x-icon">
+	<link rel="icon" href="../favicon.ico" type="image/x-icon">
+	
+    <link rel="shortcut icon" href="../favicon.ico"">
+	<link rel="icon" sizes="16x16 32x32 64x64" href="../favicon.ico">
+	<link rel="icon" type="image/png" sizes="512x512" href="./images/android-chrome-512x512.png">
+	<link rel="icon" type="image/png" sizes="192x192" href="./images/android-chrome-192x192.png">
+	<link rel="icon" type="image/png" sizes="32x32" href="./images/favicon-32x32.png">
+	<link rel="icon" type="image/png" sizes="16x16" href="./images/favicon-16x16.png">
+	<link rel="apple-touch-icon" sizes="180x180" href="./images/apple-touch-icon.png">
+	 
+	<!-- Google tag (gtag.js) -->
+	<script async src="https://www.googletagmanager.com/gtag/js?id=G-QZ86HXQHMP"></script>
+	<script>
+		window.dataLayer = window.dataLayer || [];
+		function gtag(){dataLayer.push(arguments);}
+		gtag('js', new Date());
+
+		gtag('config', 'G-QZ86HXQHMP');
+	</script>
+           
+    <title>Forest explorer</title>
+    
+    <script type="module" src="main.js"></script>
+  </head>
+  <body>
+	<div id="mimapa"></div>
+	<div id="mipagina" class="d-none"></div>
+	<div id="mimodal" class="modal fade" tabindex="-1">
+		<div id="mimodalDialog" class="modal-dialog">
+			<div class="modal-content">
+				<div id="mimodalHeader" class="modal-header"></div>
+				<div id="mimodalBody" class="modal-body"></div>
+				<div id="mimodalFooter" class="modal-footer"></div>
+			</div>
+		</div>
+	</div>
+	<div class="toast-container position-fixed bottom-0 start-0 p-3">
+		<div id="mitostada" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
+			<div class="toast-header">
+				<img src="./images/icon.png" height="20" class="rounded me-2" alt="ForestExplorer">
+				<strong id="mitostadaStrong" class="me-auto">Forest Explorer</strong>
+				<button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+			</div>
+			<div id="mitostadaBody" class="toast-body"></div>
+		</div>
+	</div>
+  </body>
+</html>

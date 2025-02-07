@@ -1,0 +1,143 @@
+body {
+	padding: 0;
+	margin: 0;
+}
+html, body, #mimapa {
+	height: 100%;
+	width: 100%;
+}
+
+#mimapa {
+	position:fixed;
+	bottom: 0px;
+}
+
+.mitarjeta {
+   width: 97.5vw;
+   max-width: 23.7rem;
+}
+
+/* estilo para el botón de descargar disabled */
+/*.leaflet-bar-part-single.disabled {*/
+.download.disabled {
+  opacity: 0.5; /* Reduce opacity for disabled state */
+  cursor: not-allowed; /* Change cursor for disabled state */
+}
+
+/* ajusto el hover, esto es por pasar a Bootstrap 5 */
+.tune_filter_taxon:hover {
+    opacity: 1.0;
+}
+.tune_filter_taxon {
+    opacity: 0.75;
+}
+.info_taxon:hover {
+    opacity: 1.0;
+}
+.info_taxon {
+    opacity: 0.75;
+}
+#filter-plantae:hover {
+    opacity: 1.0;
+}
+#filter-plantae {
+    opacity: 0.75;
+}
+.color_filtro:hover {
+    opacity: 1.0;
+}
+.color_filtro {
+    opacity: 0.75;
+}
+
+/* en algún momento me añadió unos bullets en las listas, así los quito */
+li {
+    list-style-type: none;
+}
+
+/* esto es para que los botones de navegación
+estén por debajo del card de .mitarjeta*/
+.leaflet-bottom {
+	z-index: 600;
+}
+
+/* alerta para el cuestionario */
+#questalert {
+	position:absolute;
+	z-index: 999; 
+	bottom:0px;
+}
+
+.marcadorTexto {
+  width: 56px;
+  height: 56px;
+  background-color: #795548; /* brown 500 */ /*#F4511E; deep orange 600 */
+  border: 3px solid #3E2723; /* brown 900 */ /*#BF360C; deep orange 900 */
+  text-align: center;
+  line-height: 50px;  
+  font-size: medium;
+  color: #ECEFF1; /* blue grey 50 */
+  border-radius: 50%;
+  -webkit-border-radius: 50%;
+  -moz-border-radius: 50%;
+  display: block;
+}
+
+
+/* botones de Leaflet más grandes (30px por defecto) */
+.leaflet-touch .leaflet-bar a {
+	width: 40px;
+  	height: 40px;
+	line-height: 40px;
+}
+/* incremento tamaño glifos controles, pero sin afectar al zoom ni a la atribución */
+.leaflet-control a:not(.leaflet-control-zoom a):not(.leaflet-control-attribution a) {
+	font-size: 0.87rem;
+}
+/* cambio el margen de la derecha para que sea igual a me-1 me-sm-2 de Bootstrap */
+.leaflet-right .leaflet-control {
+  margin-right: 0.25rem !important; /* Apply Bootstrap class me-1 */
+}
+@media (min-width: 576px) {
+  .leaflet-right .leaflet-control {
+    margin-right: 0.5rem !important; /* Apply Bootstrap class me-sm-2 at the small breakpoint */
+  }
+}
+
+/* elimino el icono por defecto de dibujar polígono de Leaflet.Draw */
+.leaflet-draw-toolbar a {
+  background-image: none !important; /* Removes the background image (icon) */
+}
+/* reajusto margen de las acciones de Leaflet.Draw por poner botones más grandes */
+.leaflet-draw-actions {
+  right: 42px !important;
+}
+
+/* línea vertical del control de la configuración del mapa */
+.vertical-line {
+  border-left: 1px solid #6c757d; /* Adjust color and style as needed */
+  height: 90%; /* Ensure the line spans the entire height of the cell */
+}
+
+/* pongo al color primario los bordes y textos de los elementos seleccionados en el menú de configuración del mapa*/
+/* Apply the primary color to the label and text when an input checkbox (clase micheckmapa) is checked */
+.micheckmapa:checked + .btn {
+  border-color: var(--bs-primary);
+}
+.micheckmapa:checked + .btn + .text-nowrap {
+  color: var(--bs-primary);
+}
+
+/* pongo el color azul de bootstrap al track de nouislider */
+.noUi-connect {
+	background: #0d6efd;
+}
+/* pongo los handlers del slider dentro: https://refreshless.com/nouislider/examples/ */
+.uislider {
+    padding: 0 16px;
+}
+
+/* quito el padding del popup de shepherd */
+.shepherd-element {
+  padding: 0 !important; /* Removes padding */
+}

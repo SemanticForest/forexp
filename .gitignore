@@ -1,0 +1,18 @@
+# Elimino ficheros .DS_Store para sistemas operativos Mac
+.DS_Store
+
+# fuera dirs de caché, dist y node_modules
+/.parcel-cache/
+/dist/
+/node_modules/
+
+# fuera tgz
+*.tgz
+
+# fuera package-lock.json, yarn.lock y calculosCeldasTeselas.txt
+package-lock.json
+yarn.lock
+calculosCeldasTeselas.txt
+
+# quito fich config.json por las credenciales
+config.json
