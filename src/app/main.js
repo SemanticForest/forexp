@@ -313,6 +313,12 @@ async function inicializar() {
 			// voy al dashboard de la parcela
 			Sesion.estado.path = "plot";
 			Sesion.estado.etid = event.target.getAttribute("iri");
+			// ajusto oifns para activar directamente la comparación
+			Sesion.estado.oifns = {};
+			for (const ifnev of config.ifnVersions) {
+				if (event.target.getAttribute(ifnev) === 'true')
+					Sesion.estado.oifns[ifnev] = true;					
+			}		
 			// reajusto url y creo nueva página en la historia
 			history.pushState(Sesion.estado, "", obtenerURL());
 			Sesion.npags++; // una página más
@@ -496,7 +502,8 @@ function cargarURL(inicial) {
 		case "plot": // dashboard parcelas
 			if (pathels[2]) {
 				// extraigo la iri de la parcela
-				const piri = expandPrefix(pathels[2], config.prefixes);
+				// NUEVO: quito "&..." espúreo
+				const piri = expandPrefix(pathels[2], config.prefixes).split("&")[0];
 				if (piri.startsWith(config.prefixes.pifn2) || piri.startsWith(config.prefixes.pifn3) || piri.startsWith(config.prefixes.pifn4)) {
 					// si piri es válida...
 					Sesion.estado.path = pathels[1];
@@ -573,6 +580,10 @@ function cargarURL(inicial) {
 		else
 			Sesion.taxonesFiltros = {}; // inicializo
 	}
+	
+	// NUEVO: reajusto la URL si hace falta
+	if (window.location !== obtenerURL())
+		history.replaceState(Sesion.estado, "", obtenerURL());
 
 	//3) ajusto vista según el estado del path cargado
 	switch(Sesion.estado.path) {

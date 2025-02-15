@@ -35,6 +35,8 @@ async function dashboardParcela() {
 			for (const opiri of opiris)
 				await getPlotinfo(opiri, "ifn3", logUrls);
 		}
+		else if (Sesion.estado.oifns.ifn3)
+			delete Sesion.estado.oifns.ifn3;
 	}
 	else if (piri.startsWith(config.prefixes.pifn3)) {
 		await getPlotinfo(piri, "ifn3", logUrls);
@@ -43,6 +45,8 @@ async function dashboardParcela() {
 			for (const opiri of opiris)
 				await getPlotinfo(opiri, "ifn2", logUrls);
 		}
+		else if (Sesion.estado.oifns.ifn2)
+			delete Sesion.estado.oifns.ifn2;
 	}
 	else if (piri.startsWith(config.prefixes.pifn4))
 		await getPlotinfo(piri, "ifn4", logUrls);
@@ -50,7 +54,7 @@ async function dashboardParcela() {
 	// no debería haber ningún otro caso...
 	
 	//console.log(Datos.parcinfos[piri]);
-	
+		
 	// actualizo info urls para GA
 	setEventData('urls_network', logUrls.red);
 	setEventData('urls_cache', logUrls.cache);	
@@ -77,22 +81,22 @@ function renderDashboard(noTimedEvent) {
 
 	// si no hay un ifn válido o no hay posición asumo que la parcela no existe...	
 	if (!ifn || !Datos.parcinfos[piri].lat) {		
-		// pongo página en blanco
-		document.getElementById("mipagina").innerHTML = "";		
-		// pongo un modal para avisar de que no hay parcela
-		const body = getLiteral(dict.errorPlotText) + ' "' + Sesion.estado.etid + '".';
-		configurarModal( { vertcent: true, nofooter: true},
-			getLiteral(dict.errorPlotTitle), body, null);	
-		const mimodal = new bootstrap.Modal(document.getElementById('mimodal'));				
-		// handler al esconderse para ir hacia atrás (lo activo una vez que el modal se ha mostrado)
-		document.getElementById('mimodal').addEventListener('shown.bs.modal', () => {
+		// lo muestro pasado un segundo (porque puede haber un modal anterior que se esté mostrando)
+		setTimeout(function(){	
+			// pongo página en blanco
+			document.getElementById("mipagina").innerHTML = "";
+			// pongo un modal para avisar de que no hay parcela
+			const body = getLiteral(dict.errorPlotText) + ' "' + Sesion.estado.etid + '".';
+			configurarModal( { vertcent: true, nofooter: true},
+				getLiteral(dict.errorPlotTitle), body, null);
+			const mimodal = new bootstrap.Modal(document.getElementById('mimodal'));
+			mimodal.show();
+			// handler para volver una vez que se cierra el modal
 			document.getElementById('mimodal').addEventListener('hidden.bs.modal', event => {
 				// voy para atrás
 				goBack();
-			}, { once: true });
-		}, { once: true });		
-		// muestro el modal
-		mimodal.show();
+			}, { once: true })
+		}, 1000);
 		return;
 	}
 	
@@ -108,6 +112,10 @@ function renderDashboard(noTimedEvent) {
 	// tengo ifn, lo elimino de Sesion.estado.oifns (si estuviera por error)
 	delete Sesion.estado.oifns[ifn];
 	
+	// actualizo url si hace falta
+	if (window.location !== obtenerURL())
+		history.replaceState(Sesion.estado, "", obtenerURL());	
+	
 	// aquí guardo los ifns a presentar en el dashboard
 	const ifns = [];
 	
@@ -115,7 +123,8 @@ function renderDashboard(noTimedEvent) {
 	const ifnsobj = {}
 	let hayMapa = false; // lo habrá si hay algún árbol que pintar
 	for (const ifnev of config.ifnVersions) {
-		if (ifn === ifnev || Datos.parcinfos[piri]["plot"+ifnev]) {
+		// NUEVO: sólo incluyo una versión extra si existe y es posible la comparación		
+		if (ifn === ifnev || (Datos.parcinfos[piri]["plot"+ifnev] && !Datos.parcinfos[piri].notComparable)) {
 			const piriev = ifn === ifnev? piri : Datos.parcinfos[piri]["plot"+ifnev];
 			ifnsobj[ifnev] = {
 				ifn: ifnev,
@@ -249,7 +258,7 @@ function renderDashboard(noTimedEvent) {
 			row = {};
 			row.head = getLiteral(dict.plotexs);
 			row.value = '<button iri="' + ifnsobj[ifnev].pinfo.plotexs + '" class="plot btn btn-primary" type="button">'
-				+ getLiteral(dict.showdashboard) + '</button>';
+				+ getLiteral(dict.viewstockplot) + '</button>';
 			ifnhead.rows.push(row);
 		}
 		
@@ -258,9 +267,27 @@ function renderDashboard(noTimedEvent) {
 			row = {};
 			row.head = getLiteral(dict.plotcomp);
 			row.value = '<button iri="' + ifnsobj[ifnev].pinfo.plotcomp + '" class="plot btn btn-primary" type="button">'
-				+ getLiteral(dict.showdashboard) + '</button>';
+				+ getLiteral(dict.viewcompplot) + '</button>';
+			ifnhead.rows.push(row);
+		}	
+		
+		// parcela IFN2 en caso notComparable
+		if (ifnsobj[ifnev].pinfo.plotifn2 && ifnsobj[ifnev].pinfo.notComparable) {
+			row = {};
+			row.head = getLiteral(dict.plotifn2);
+			row.value = '<button iri="' + ifnsobj[ifnev].pinfo.plotifn2 + '" class="plot btn btn-primary" type="button">'
+				+ getLiteral(dict.viewplotifn2) + '</button>';
 			ifnhead.rows.push(row);
 		}
+		
+		// parcela IFN3 en caso notComparable
+		if (ifnsobj[ifnev].pinfo.plotifn3 && ifnsobj[ifnev].pinfo.notComparable) {
+			row = {};
+			row.head = getLiteral(dict.plotifn3);
+			row.value = '<button iri="' + ifnsobj[ifnev].pinfo.plotifn3 + '" class="plot btn btn-primary" type="button">'
+				+ getLiteral(dict.viewplotifn3) + '</button>';
+			ifnhead.rows.push(row);
+		}		
 	}
 	
 	// preparo colspanifn, común a todas las tablas
@@ -956,8 +983,8 @@ function renderDashboard(noTimedEvent) {
 			L.latLng(ifnsobj[ifn].pinfo.lat - offset, ifnsobj[ifn].pinfo.lng - offset), //southWest
 			L.latLng(ifnsobj[ifn].pinfo.lat + offset, ifnsobj[ifn].pinfo.lng + offset)); //northEast			
 		const Minimapa = L.map('mapaparcela', {maxBounds: bounds, maxBoundsViscosity: config.geoMaxBoundsViscosity,
-				zoomControl: false, tap: false, doubleClickZoom: false, 
-				scrollWheelZoom: 'center', wheelDebounceTime: 100, preferCanvas: true} )
+				zoomControl: false, tap: false, doubleClickZoom: false, //scrollWheelZoom: 'center', 
+				wheelDebounceTime: 100, preferCanvas: true} )
 			.setView([ifnsobj[ifn].pinfo.lat, ifnsobj[ifn].pinfo.lng], config.zMiniMapa);
 		// cargo el tile layer que corresponda
 		const gc = obtenerConfigMapaBaseMini();

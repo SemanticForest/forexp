@@ -228,8 +228,11 @@ function popupParcela(plot) {
 	}
 	// otherInvs (TODO: rehacer con el IFN4)
 	const potro = config.ifnVersions[0] === plot.ifn? config.ifnVersions[1] : config.ifnVersions[0];
-	if (plot["plot" + potro]) 
+	if (plot["plot" + potro]) {
 		parctemp.otherInvs = getLiteral(dict.otherinvs) + ": " + getLiteral(dict[potro.toUpperCase()]);
+		// IMPORTANTE: si habilito esto, hago la comparación automática (desactivado a petición de los forestales)
+		//parctemp[potro] = true; // añadido para poner la comparación del inventario en el dashboard
+	}
 	// provincia
 	if (plot.prov && Datos.provs[plot.prov]) {
 		if (Datos.provs[plot.prov].label)

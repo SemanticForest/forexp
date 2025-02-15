@@ -495,7 +495,7 @@ function updateHTMLtemplates() {
 			<br> \
 		{{/notreedata}} \
 		<div style="display: flex; justify-content: center;"> \
-			<button iri="{{{piri}}}" class="plot btn btn-primary" type="button">'+getLiteral(dict.showdashboard)+'</button> \
+			<button iri="{{{piri}}}" {{#ifn2}}ifn2="true"{{/ifn2}} {{#ifn3}}ifn3="true"{{/ifn3}} class="plot btn btn-primary" type="button">'+getLiteral(dict.showdashboard)+'</button> \
 		</div> \
 	</div>';
 // <br><i>'+getLiteral(dict.clickzoomin)+'</i> \
@@ -999,7 +999,7 @@ function updateHTMLtemplates() {
 												</thead> \
 												<tbody> \
 													{{#rows}} \
-														<tr> \
+														<tr class="align-middle"> \
 															<th scope="row" style="background-color: transparent;">{{{head}}}</th> \
 															<td style="background-color: transparent;">{{{value}}}</td> \
 														</tr> \

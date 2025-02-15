@@ -31,8 +31,10 @@ function inicializarMapa() {
 	// meto tap: false, que parece es una fuente de problemas
 	// nov-23: pongo preferCanvas: true que mejora mucho el borrado (y el resto parece que sigue bien), también pongo doubleClickZoom: false
 	// dec-23: incluyo scrollWheelZoom: 'center' para reducir saltos raros con el zoom en el ratón de Apple
+	// feb-25: desactivo lo del scrollWheelZoom, parece que no tiene demasiado impacto con el ratón de Apple como creía
 	Mimapa = L.map('mimapa', {maxBounds: config.geoMaxBounds, maxBoundsViscosity: config.geoMaxBoundsViscosity, zoomControl: false, tap: false, 
-		doubleClickZoom: false, scrollWheelZoom: 'center', wheelDebounceTime: 100, preferCanvas: true} )
+		doubleClickZoom: false, //scrollWheelZoom: 'center', 
+		wheelDebounceTime: 100, preferCanvas: true} )
 		.setView([Sesion.estado.loc.lat, Sesion.estado.loc.lng], Sesion.estado.loc.z);
 	// cargo el tile layer que corresponda tras cargar la URL
 	const gc = obtenerConfigMapaBase();
