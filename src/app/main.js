@@ -270,8 +270,8 @@ async function inicializar() {
 	// DETECCIÓN CLICKS PARA DASHBOARD PARCELAS (con event delegation)
 	document.addEventListener("click", function(event) {
 		if (event.target.matches(".navbar-brand")) {
-			e.preventDefault(); // Prevents the default behavior of the click event
-		    e.stopPropagation(); // Stops the propagation of the click event
+			event.preventDefault(); // Prevents the default behavior of the click event
+		    event.stopPropagation(); // Stops the propagation of the click event
 		}
 		else if (event.target.matches(".nav-link, .dropdown-item")) {
 			event.preventDefault(); // Prevent the default behavior of the hyperlink
@@ -582,7 +582,7 @@ function cargarURL(inicial) {
 	}
 	
 	// NUEVO: reajusto la URL si hace falta
-	if (window.location !== obtenerURL())
+	if (window.location.href !== obtenerURL())
 		history.replaceState(Sesion.estado, "", obtenerURL());
 
 	//3) ajusto vista según el estado del path cargado

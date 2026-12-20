@@ -527,7 +527,7 @@ function inicioActualizarMapa() {
 	Sesion.estado.loc.z = Mimapa.getZoom();
 		
 	// reajusto url y actualizo página en la historia si hay cambio en URL
-	if (window.location !== obtenerURL())
+	if (window.location.href !== obtenerURL())
 		history.replaceState(Sesion.estado, "", obtenerURL());
 	
 	// ajuste propiedad meta de la url
@@ -552,7 +552,7 @@ function inicioActualizarMapa() {
 		if (Sesion.infoParcelas.pintar) {
 			const urlsRed = Sesion.infoParcelas.urlsRed.reduce((memo, num) => memo + num, 0);
 			const urlsCache = Sesion.infoParcelas.urlsCache.reduce((memo, num) => memo + num, 0);
-			const plistas = Sesion.infoParcelas.modoArbol? Sesion.infoParcelas.parcelasArboles : Sesion.infoParcelas.parcelasCompletadas;
+			const plistas = Sesion.infoParcelas.modoArbol? Sesion.infoParcelas.parcelasArbolesCompletadas : Sesion.infoParcelas.parcelasCompletadas;
 			const npl = plistas.reduce((memo, num) => memo + num, 0);
 			const ppintadas = Sesion.infoParcelas.modoArbol? Sesion.parcarbPintadas : Sesion.parPintadas;
 			const npp = Object.keys(ppintadas).length;

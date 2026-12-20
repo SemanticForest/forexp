@@ -113,7 +113,7 @@ function renderDashboard(noTimedEvent) {
 	delete Sesion.estado.oifns[ifn];
 	
 	// actualizo url si hace falta
-	if (window.location !== obtenerURL())
+	if (window.location.href !== obtenerURL())
 		history.replaceState(Sesion.estado, "", obtenerURL());	
 	
 	// aquí guardo los ifns a presentar en el dashboard

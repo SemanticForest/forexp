@@ -1246,15 +1246,9 @@ async function discoverPlotsInCell(objcell, sesion) {
 								Datos.parcelas[puri].nt[species] = nt;
 								const ba = Number(row.ba.value);
 								Datos.parcelas[puri].ba[species] = ba;
-								let vwb = Number(row.vwb.value);
-								let vwob = Number(row.vwob.value);
-								// apaño por el error en la conversión del IFN2
-								if (vwb < vwob) {
-									vwb = vwob;
-									vwob = Number(row.vwb.value);
-								}
-								Datos.parcelas[puri].vwb[species] = vwb;
-								Datos.parcelas[puri].vwob[species] = vwob;
+								// (el VCC y el VSC del IFN2 ya están corregidos en semanticforest)
+								Datos.parcelas[puri].vwb[species] = Number(row.vwb.value);
+								Datos.parcelas[puri].vwob[species] = Number(row.vwob.value);
 							}
 							// guardo la uri de la parcela
 							puris[puri] = true; // si puri estuviera repetida se sobre-escribiría							

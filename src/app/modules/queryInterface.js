@@ -84,6 +84,16 @@ function TextEngine(suggestPath, selectPath) {
 
 /////////////// CRAFTS
 
+// leo el cuerpo de un error de CRAFTS aunque no sea JSON
+async function leerError(response) {
+	const texto = await response.text().catch(() => '');
+	try {
+		return JSON.parse(texto);
+	} catch (e) {
+		return { message: texto || response.statusText };
+	}
+}
+
 function CraftsAPI(craftsConfig) {
 	
 	//const CACHE_VERSION = 1;
@@ -119,7 +129,7 @@ function CraftsAPI(craftsConfig) {
 		else  {
 			// logging del error
 			// leo la respuesta del error
-			const resperr = await response.json();
+			const resperr = await leerError(response);
 			const eobj = {
 				message: 'CRAFTS error: ' + resperr.message,
 				error: {
@@ -280,7 +290,7 @@ function CraftsAPI(craftsConfig) {
 			return Promise.resolve(datos);
 		} else  { // logging del error
 			// leo la respuesta del error
-			const resperr = await response.json();
+			const resperr = await leerError(response);
 			const eobj = {
 				message: 'CRAFTS error: ' + resperr.message,
 				error: {
