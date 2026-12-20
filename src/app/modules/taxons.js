@@ -314,6 +314,8 @@ function mostrarInfoTaxon() {
 	const taxon = Datos.taxones[turi];
 	// preparo objeto del popover
 	let popobj = {};
+	
+	/* PREVIO
 	// imagen
 	if (taxon.wikidata.image) {
 		popobj.hayimagen = true;
@@ -347,7 +349,37 @@ function mostrarInfoTaxon() {
 		popobj.wikispeciesPage = taxon.wikidata.wikispeciesPage;
 	// gbifPage
 	if (taxon.wikidata && taxon.wikidata.gbifPage)
-		popobj.gbifPage = taxon.wikidata.gbifPage;
+		popobj.gbifPage = taxon.wikidata.gbifPage;*/	
+	
+	// imagen
+	if (taxon.images.length > 0) {
+		popobj.hayimagen = true;
+		if (taxon.images.length == 1)
+			popobj.image = taxon.images[0];
+		else {
+			popobj.multimages = true;			
+			const randomIndex = Math.floor(Math.random() * taxon.images.length);
+			popobj.image = taxon.images.map((img, index) => {
+				return { src: img, active: index === randomIndex };
+			});
+		}
+	}
+	// resumen
+	if (taxon.extract)
+		popobj.resumen = getLiteral(taxon.extract);
+	// wikidataPage
+	if (taxon.wikidata)
+		popobj.wikidataPage = taxon.wikidata;
+	// wikipediaPage
+	if (taxon.wikipedia)
+		popobj.wikipediaPage = getLiteral(taxon.wikipedia);
+	// wikispeciesPage
+	if (taxon.wikispecies)
+		popobj.wikispeciesPage = taxon.wikispecies;
+	// gbifPage
+	if (taxon.gbif)
+		popobj.gbifPage = taxon.gbif;
+		
 	// indico tipo: especie, género, familia, clase o agrupación de taxones
 	if (taxon.isClass)
 		popobj.tipo = getLiteral(dict.class);

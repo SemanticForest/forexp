@@ -1,6 +1,10 @@
 import config from '../data/config.json';
 
+import txobj from '../data/taxons.json';
+//import wdquery from '../data/wdquery.json';
+
 import { parse } from 'wkt';
+import { saveAs } from 'file-saver';
 
 import { Datos, Crafts, Sesion } from '../main.js';
 import { getMapLayer } from './map.js';
@@ -256,7 +260,17 @@ async function getTaxonsInfo() {
     })
     .catch(async error => {
   		console.debug("No están los taxones en la caché...");
-  		  	
+  		
+  		// 13/5/2026 debido al problema con Wikidata, leo directamente del fichero
+		//console.time("Carga taxones de fichero");
+		Datos.taxones = txobj;
+		// guardo en la caché
+		Crafts.cacheandoAdhoc(txurl, Datos.taxones);
+		//console.timeEnd("Carga taxones de fichero");
+		
+		
+  		/*
+  		// procesamiento anterior para extraer los datos de los endpoints
   		// obtengo info de subclases de los taxones a partir de plantae
 		// preparo objeto para la petición a CRAFTS de pares de superclase-subclase a partir de config.txPlantae
 		const qobj = { 'ancestor': config.txPlantae };
@@ -378,8 +392,88 @@ async function getTaxonsInfo() {
 				Object.assign(Datos.taxones[dato.iri], dato);
 		}
 		
+		
+		
+  		// 13/5/2026 	NUEVA EXTRACCIÓN DEBIDO A LOS PROBLEMAS CON WIKIDATA
+  		
+		// extracción de las IRIs de Wikidata, ahora trabajaremos con ellas
+		//const wds = [...new Set(
+		//	Object.values(Datos.taxones).map(item => item.wikidata)
+		//)];
+		//const blobwds =  new Blob([JSON.stringify(wds, null, 2)], {type: "text/plain;charset=utf-8"});
+		//saveAs(blobwds, "wds.json");
+		
+		// preparo un objeto con las entidades de Wikidata
+		const wikients = {};
+		// inicialización de opciones
+		const options = {
+			method: 'GET',
+			headers: { 'Content-Type': 'application/json' }
+		};
+		// trabajo con la consulta
+		// tarda bastante porque las peticiones se hacen en secuencia 
+		// (no importa porque sólo lo haremos una vez para preparar el fichero)
+		for (const binding of wdquery.results.bindings) {
+			//console.log(binding.tx.value);			
+			const tx = binding.tx.value;
+			const txobj = {
+				wikipedia : { "en" : binding.wikipediaEN.value },
+				images : []
+			};
+			if (binding.wikipediaES)
+				txobj.wikipedia.es = binding.wikipediaES.value;
+			if (binding.wikispecies)
+				txobj.wikispecies = binding.wikispecies.value;
+			if (binding.gbif)
+				txobj.gbif = binding.gbif.value;
+			// aquí extraigo los datos de la API de wikimedia
+			// inglés
+			const titen = txobj.wikipedia.en.slice(txobj.wikipedia.en.lastIndexOf("/") + 1);
+			const respen = await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/" + titen, options);
+			if (respen.ok) {
+				const datos = await respen.json();
+				if (datos.thumbnail)
+					txobj.images.push(datos.thumbnail.source);
+				if (datos.extract)
+					txobj.extract = { "en" : datos.extract };
+			}
+			// español
+			if (txobj.wikipedia.es) {		
+				const tites = txobj.wikipedia.es.slice(txobj.wikipedia.es.lastIndexOf("/") + 1);
+				const respes = await fetch("https://es.wikipedia.org/api/rest_v1/page/summary/" + tites, options);
+				if (respes.ok) {
+					const datos = await respes.json();
+					if (datos.thumbnail) {
+						// guardo la imagen si no está repetida
+						if (txobj.images.length == 0 || txobj.images[0] !== datos.thumbnail.source)
+							txobj.images.push(datos.thumbnail.source);
+					}
+					if (datos.extract) {
+						if (!txobj.extract)
+							txobj.extract = {};		
+						txobj.extract.es = datos.extract;
+					}
+				}
+			}	
+			// guardo
+			wikients[tx] = txobj;
+		}
+		//console.log(wikients);
+			
+		// consolido los resultados
+		for (const tx in Datos.taxones) {
+			const wdiri = Datos.taxones[tx].wikidata;		
+			if (wdiri !== undefined && wikients[wdiri] !== undefined)
+				Object.assign(Datos.taxones[tx], wikients[wdiri]);
+		}
+		
+		// guardo los taxones
+		const blobtx =  new Blob([JSON.stringify(Datos.taxones, null, 2)], {type: "text/plain;charset=utf-8"});
+		saveAs(blobtx, "taxons.json");		
+		
 		// guardo en la caché		
-		Crafts.cacheandoAdhoc(txurl, Datos.taxones);
+		//Crafts.cacheandoAdhoc(txurl, Datos.taxones);
+		*/
     });	
 }
  
@@ -1152,9 +1246,14 @@ async function discoverPlotsInCell(objcell, sesion) {
 								Datos.parcelas[puri].nt[species] = nt;
 								const ba = Number(row.ba.value);
 								Datos.parcelas[puri].ba[species] = ba;
-								const vwb = Number(row.vwb.value);
+								let vwb = Number(row.vwb.value);
+								let vwob = Number(row.vwob.value);
+								// apaño por el error en la conversión del IFN2
+								if (vwb < vwob) {
+									vwb = vwob;
+									vwob = Number(row.vwb.value);
+								}
 								Datos.parcelas[puri].vwb[species] = vwb;
-								const vwob = Number(row.vwob.value);
 								Datos.parcelas[puri].vwob[species] = vwob;
 							}
 							// guardo la uri de la parcela

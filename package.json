@@ -1,13 +1,13 @@
 {
   "name": "forexp",
-  "version": "2.0.1",
+  "version": "2.2.0",
   "description": "Forest Explorer is an easy-to-use web application for navigating semantic forest datasets",
   "source": "src/index.html",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "author": "Guillermo Vega-Gorgojo",
-  "license": "ISC",
+  "license": "Apache-2.0",
   "devDependencies": {
     "@parcel/resolver-default": "^2.13.3",
     "parcel": "^2.13.3",
