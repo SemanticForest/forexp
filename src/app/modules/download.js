@@ -12,7 +12,7 @@ const ExcelJS = require('exceljs');
 const JSZip = require("jszip");
 
 import { Sesion, Datos, Layers } from '../main.js';
-import { getMapLayer } from './map.js';
+import { getMapaActivo, getCapaMapa } from './forestexp.js';
 import { discoverPatchesInCell, processPatches, discoverPlotsInCell } from './dataManager.js';
 import { featprovs } from './provinces.js';
 import { getGrid } from './grid.js';
@@ -656,9 +656,7 @@ async function descargarDatos(objd) {
 						reg.properties[ifn].infoSpecies = Array.isArray(reg.properties[ifn].infoSpecies)?
 							reg.properties[ifn].infoSpecies : [reg.properties[ifn].infoSpecies];
 						for (const is of reg.properties[ifn].infoSpecies) {
-							// ajuste id e iri
-							is.infoSpeciesId = uriToLiteral(is.iri);
-							is.infoSpeciesIri = is.iri;
+							// las existencias por especie ya no tienen IRI propia en forestexp (se identifican por región, inventario y especie)
 							delete is.iri;
 							// incluyo ifn
 							is.ifn = ifn;
@@ -681,7 +679,7 @@ async function descargarDatos(objd) {
 							}
 							if (is.volumeWithoutBark) {
 								is.volumeWithoutBarkM3 = is.volumeWithoutBark;
-								delete is.volumeWithBark;
+								delete is.volumeWithoutBark;
 							}
 						}
 					}
@@ -745,9 +743,9 @@ async function descargarDatos(objd) {
 			// fichero de infoSpecies
 			nfich = getLiteral(dict.inforegionsFile);
 			// CSV header
-			header = [ "infoSpeciesId", "ifn", "regionId", "regionLabel", "basalAreaM2", "numberTrees", 
+			header = [ "ifn", "regionId", "regionLabel", "basalAreaM2", "numberTrees",  
 				"volumeWithBarkM3", "volumeWithoutBarkM3", "speciesId", "scientificName",
-				"infoSpeciesIri", "regionIri",  "speciesIri" ];
+				"regionIri",  "speciesIri" ];
 			// Generate the CSV rows
 			rows = regiones.flatMap(feature => {
 				let infoSpecies = [];
@@ -808,6 +806,16 @@ async function descargarDatos(objd) {
 		sesion.infoParcelas.descargar = false; // para que no cuente las parcelas
 		sesion.infoTeselas.descargar = true; // para que trate las teselas
 		
+		// mapa ligado a la edición del inventario y su capa en este zoom
+		const mapaDesc = getMapaActivo(Sesion.estado.ifn);
+		const capaDesc = getCapaMapa(mapaDesc, objd.zoomCelda);
+		sesion.infoTeselas.mapa = mapaDesc;
+		sesion.infoTeselas.capa = capaDesc? capaDesc.layer : null;
+		const capaPortugal = getCapaMapa(config.mapaPortugal, objd.zoomCelda);
+		sesion.infoTeselas.capas = { [mapaDesc]: sesion.infoTeselas.capa, [config.mapaPortugal]: capaPortugal? capaPortugal.layer : null };
+		// geometría de la tesela en la capa descargada de su mapa (L0 y L1 comparten IRI, y L2 y L3)
+		const geometriaTesela = t => t.geometries? (t.geometries[sesion.infoTeselas.capas[t.mapa]] || Object.values(t.geometries)[0]) : t.geometry;
+		
 		// inicializo array de promesas celdas para luego coordinar
 		let dpcpromises = [];
 		let objceldas = [];
@@ -819,7 +827,8 @@ async function descargarDatos(objd) {
 					zoom: objd.zoomCelda,
 					cellX: x,
 					cellY: y,
-					et: 'z' + objd.zoomCelda + '_x' + x + '_y' + y,
+					et: 'z' + objd.zoomCelda + '_x' + x + '_y' + y + '_' + mapaDesc,
+					mapa: mapaDesc,
 					idtimeout: 0  // predefino el id de timeout
 				};
 				// guardo objcelda
@@ -838,14 +847,16 @@ async function descargarDatos(objd) {
 		let turis = [];
 		for (let x=objd.grid.cellW; x<=objd.grid.cellE; x++) {
 			for (let y=objd.grid.cellS; y<=objd.grid.cellN; y++) {
-				const et = 'z' + objd.zoomCelda + '_x' + x + '_y' + y;
-				turis = turis.concat(Datos.celdasTeselas[et]);
+				const et = 'z' + objd.zoomCelda + '_x' + x + '_y' + y + '_' + mapaDesc;
+				turis = turis.concat(Datos.celdasTeselas[et] || []);
 			}
 		}
-				
+		// sin repetidas: una tesela que cae en varias celdas aparece en todas ellas
+		turis = [...new Set(turis)];
+								
 		// uso turf para obtener las teselas que intersecan con el polígono
 		//console.log("#teselas inicio: " + turis.length);
-		turis = turis.filter((turi) => booleanIntersects(Datos.teselas[turi].geometry, objd.geojsonpoly));
+		turis = turis.filter((turi) => geometriaTesela(Datos.teselas[turi]) && booleanIntersects(geometriaTesela(Datos.teselas[turi]), objd.geojsonpoly));
 		//console.log("#teselas fin: " + turis.length);		
 				
 		// ordeno
@@ -857,15 +868,18 @@ async function descargarDatos(objd) {
 			let tesela = {
 				type: "Feature",
 				properties: JSON.parse(JSON.stringify(Datos.teselas[turi])), // deep copy
-				geometry: Datos.teselas[turi].geometry
+				geometry: geometriaTesela(Datos.teselas[turi])
 			}
 			tesela.properties.patchId = uriToLiteral(tesela.properties.iri);
 			tesela.properties.patchIri = tesela.properties.iri;
 			delete tesela.properties.iri;
 			// elimino el geometry repetido
 			delete tesela.properties.geometry;
+			delete tesela.properties.geometries;
 			// incluyo versión del mapa
-			tesela.properties.map = turi.startsWith('http://crossforest.eu/cos')? 'COS2018' : 'MFE50';			
+			const portugal = tesela.properties.mapa === config.mapaPortugal || turi.startsWith(config.prefixes.pcos);
+			tesela.properties.map = portugal? 'COS2018' : (tesela.properties.mapa || 'mfe50').toUpperCase();
+			delete tesela.properties.mapa;			
 			// ajuste suelo
 			if (tesela.properties.soilUse) {
 				tesela.properties.soilUse = Array.isArray(tesela.properties.soilUse)? tesela.properties.soilUse[0] : tesela.properties.soilUse;
@@ -882,9 +896,7 @@ async function descargarDatos(objd) {
 				tesela.properties.infoSpecies = Array.isArray(tesela.properties.infoSpecies)?
 					tesela.properties.infoSpecies : [tesela.properties.infoSpecies];
 				for (let is of tesela.properties.infoSpecies) {
-					// ajuste id e iri
-					is.infoSpeciesId = uriToLiteral(is.iri);
-					is.infoSpeciesIri = is.iri;
+					// las especies de una tesela no tienen IRI propia en forestexp (se identifican por tesela y especie)
 					delete is.iri;
 					// TODO: cuidado, algunas teselas tienen info de especies que no existen => preguntar a JM
 					if (Datos.taxones[is.species])
@@ -903,8 +915,8 @@ async function descargarDatos(objd) {
 			delete tesela.properties.area;
 			delete tesela.properties.poly;
 			//tesela.properties.layerIri = objd.zoomCelda < config.zCambioCapaTeselas? config.lowresPatchLayer : config.simplifiedPatchLayer;
-			tesela.properties.layerIri = getMapLayer(objd.zoomCelda).layer;
-			tesela.properties.layerId = uriToLiteral(tesela.properties.layerIri);
+			// capa (L0-L3) del mapa de la tesela
+			tesela.properties.layerId = 'L' + (portugal? sesion.infoTeselas.capas[config.mapaPortugal] : sesion.infoTeselas.capa);
 			// guardo
 			teselas.push(tesela);
 		}
@@ -926,7 +938,7 @@ async function descargarDatos(objd) {
 				// fichero de teselas
 				// CSV header
 				let header = [ "patchId", "map", "layerId", "province", "west", "east", "north", "south", "areaHa",
-					"soilUseId", "soilUseLabel", "canopyCoverTreesPercent", "wkt", "patchIri", "layerIri", "soilUseIri"];
+					"soilUseId", "soilUseLabel", "canopyCoverTreesPercent", "wkt", "patchIri", "soilUseIri"];
 				// Generate the CSV rows
 				let rows = teselas.map(feature => {
 					return header.map(key => {
@@ -968,8 +980,7 @@ async function descargarDatos(objd) {
 				// fichero de infoSpecies
 				nfich = getLiteral(dict.infopatchesFile);
 				// CSV header
-				header = [ "infoSpeciesId", "patchId", "speciesId", "scientificName", "percOccupation",
-					 "infoSpeciesIri", "patchIri" ];
+				header = [ "patchId", "speciesId", "scientificName", "percOccupation", "patchIri" ];
 				// Generate the CSV rows
 				const filTeselas = teselas.filter((tes) => tes.properties.infoSpecies);
 				rows = filTeselas.flatMap(feature => {

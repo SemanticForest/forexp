@@ -13,6 +13,10 @@ import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMi
 function inicializarTeselas() {
 	// devuelvo la capa GEOJSON para las teselas
 	return L.geoJson(null, {
+		// registro la capa de Leaflet de cada tesela en cuanto se crea
+		onEachFeature: function(feature, layer) {
+			Sesion.tesPintadas[feature.properties.iri] = layer;
+		},
 		style: function(feature) {			
 			if (Sesion.estado.mapType === config.mapConfig.mapType[1]) // capa satélite
 				return {
@@ -146,6 +150,10 @@ function colorTesela(tesela, esBorde) {
 		// ajuste segundo índice		
 		ind1 = esBorde? nivBorde : 5;
 	}
+	else if (config.grassuse && Datos.usos[config.grassuse] && Datos.usos[config.grassuse].expuris.find(uuri => tesusos.includes(uuri))) { // pastos
+		ind0 = config.coltespasind; // lima (color homogéneo de los pastos de todos los mapas)
+		ind1 = esBorde? nivBorde : nivNormal;
+	}
 	else if (Datos.usos[config.treelessuse].expuris.find(uuri => tesusos.includes(uuri))) { // uso sin árboles
 		ind0 = config.coltesforind; // verde (color de teselas de monte)
 		ind1 = esBorde? nivBorde : 1; // verde muy claro
@@ -171,7 +179,9 @@ function popupTesela(tesela) {
 	patchtemp.patch = getLiteral(dict.patch) + ' ' + prid;
 	
 	// fuente
-	patchtemp.source = prtiri.startsWith("pcos")? getLiteral(dict.sourcecos2018) : getLiteral(dict.sourcemfe50);
+	const mapa = tesela.mapa || (prtiri.startsWith("pcos")? config.mapaPortugal : "mfe50");
+	patchtemp.source = mapa === config.mapaPortugal? getLiteral(dict.sourcecos2018)
+		: getLiteral(dict["source" + mapa] || dict.sourcemfe50);
 	
 	// obtengo etiqueta provincia y fecha toma de datos
 	if (tesela.province && Datos.provs[tesela.province]) {
@@ -334,41 +344,56 @@ function popupTesela(tesela) {
 
 
 function pintarTeselas(turis) {
-	// preparo teselas a pintar en GeoJSON
-	let teselas = []; // teselas a pintar
-	let pturis = []; // uris de las teselas a pintar
-	for (let turi of turis) {
-		// si está pintada no sigo
-		if (!Sesion.tesPintadas[turi]) {
-			// marco como pintada, pero no guardo aún la capa de Leaflet
-			Sesion.tesPintadas[turi] = true;
-			const otes = Datos.teselas[turi];
-			// sólo sigo si hay geometría
-			if (otes.geometry) {
-				// inicializo objeto
-				let patch = {
-					"type": "Feature",
-					"properties" : {}		
-				};
-				// iri
-				patch.properties.iri = turi;
-				// geometría
-				patch.geometry = otes.geometry;
-				// guardo en las listas
-				teselas.push(patch);
-				pturis.push(turi);
-			}		
+	// teselas a pintar en GeoJSON (cada tesela una sola vez: ni repetida en turis ni ya pintada)
+	const teselas = [];
+	const vistas = new Set();
+	// teselas que se pintaron antes de tener sus datos (sin uso ni especies) y ya los tienen: toca actualizarlas
+	const actualizar = [];
+	for (const turi of turis) {
+		if (vistas.has(turi))
+			continue;
+		vistas.add(turi);
+		const otes = Datos.teselas[turi];
+		if (!otes)
+			continue;
+		// ya pintada
+		if (Sesion.tesPintadas[turi]) {
+			if (otes.pintadaSinDatos && !otes.pending) {
+				delete otes.pintadaSinDatos;
+				actualizar.push(turi);
+			}
+			continue;
 		}
+		// geometría de la capa actual de su mapa (L0 y L1 comparten IRI, y también L2 y L3)
+		let geometria = otes.geometry;
+		if (otes.geometries) {
+			const capa = Sesion.infoTeselas.capas? Sesion.infoTeselas.capas[otes.mapa] : Sesion.infoTeselas.capa;
+			geometria = otes.geometries[capa] || Object.values(otes.geometries)[0];
+		}
+		// sin geometría no se pinta (se pintará cuando llegue)
+		if (!geometria)
+			continue;
+		if (otes.pending)
+			otes.pintadaSinDatos = true;
+		teselas.push({
+			"type": "Feature",
+			"properties": { "iri": turi },
+			"geometry": geometria
+		});
 	}
 	
-	// pinto las teselas
-	Layers.tess.addData(teselas);	
-	
-	// guardo los layers (habrá sobreescrituras, pero esto es rápido)
-	for (let layer of Layers.tess.getLayers()) {
-		const iri = layer.feature.properties.iri;
-		Sesion.tesPintadas[iri] = layer;
+	// actualizo color y popup de las que ya tienen datos
+	if (actualizar.length > 0) {
+		ajustarColorTeselas(actualizar, true);
+		ajustarPopupsTeselas(actualizar, true);
 	}
+	
+	if (teselas.length == 0)
+		return 0;
+	
+	// pinto las teselas (onEachFeature registra cada capa en Sesion.tesPintadas)
+	Layers.tess.addData(teselas);
+	const pturis = teselas.map(t => t.properties.iri);
 	
 	// pongo popups a pturis
 	ajustarPopupsTeselas(pturis, true);

@@ -33,9 +33,9 @@ import JSONCrush from 'jsoncrush';
 import { inicializarMapa, Mimapa } from './modules/map.js';
 import { string2loc, loc2string, getLiteral, expandPrefix, applyPrefix, uriToLiteral, configurarModal } from './modules/util.js';
 import { CraftsAPI, TextEngine } from './modules/queryInterface.js';
-import { getUsesInfo, getTaxonsInfo, getProvincesInfo } from './modules/dataManager.js';
+import { getUsesInfo, getCodesInfo, getTaxonsInfo, getProvincesInfo } from './modules/dataManager.js';
 import { cargarPanel, cargarBotonesMapa, actualizarIdiomaPanel } from './modules/mapControls.js';
-import { mapaMovido, finActualizarMapa, obtenerConfigMapaBase, actualizarMapaBase } from './modules/map.js';
+import { mapaMovido, finActualizarMapa, actualizarMapaBase } from './modules/map.js';
 import { inicializarProvincias, cargarProvincias, ajustarColorProvincias, ajustarPopupsProvincias } from './modules/provinces.js';
 import { inicializarTeselas, ajustarColorTeselas, ajustarPopupsTeselas } from './modules/patches.js';
 import { ajustarColorParcelas, ajustarPopupsParcelas } from './modules/plots.js';
@@ -201,12 +201,12 @@ async function inicializar() {
 			// INICIALIZACIONES CRAFTS
 			console.group("Inicialización de datos");
 						
-			// obtengo datos de los usos para las teselas
-			console.time("Carga de datos de usos");			
-			getUsesInfo()
+			// obtengo datos de los usos y de los códigos para las teselas y las fichas
+			console.time("Carga de datos de usos y códigos");
+			const promUsosCodigos = Promise.all([getUsesInfo(), getCodesInfo()])
 				.then(() => {
-					console.info("Info de usos cargada");
-					console.timeEnd("Carga de datos de usos");
+					console.info("Info de usos y códigos cargada");
+					console.timeEnd("Carga de datos de usos y códigos");
 				})
 				.catch(error => console.error(error));
 
@@ -245,7 +245,8 @@ async function inicializar() {
 							cargarProvincias();
 											
 							// AQUÍ SE HACE LA PRIMERA ACTUALIZACIÓN COMPLETA DEL MAPA
-							cargarURL();
+							// (cuando estén los usos y los códigos, que necesitan las teselas)
+							promUsosCodigos.then(() => cargarURL());
 						})
 						.catch(error => console.error(error));
 				})
@@ -504,7 +505,7 @@ function cargarURL(inicial) {
 				// extraigo la iri de la parcela
 				// NUEVO: quito "&..." espúreo
 				const piri = expandPrefix(pathels[2], config.prefixes).split("&")[0];
-				if (piri.startsWith(config.prefixes.pifn2) || piri.startsWith(config.prefixes.pifn3) || piri.startsWith(config.prefixes.pifn4)) {
+				if (config.ifnVersions.some(ifnev => config.prefixes['p' + ifnev] && piri.startsWith(config.prefixes['p' + ifnev]))) {
 					// si piri es válida...
 					Sesion.estado.path = pathels[1];
 					Sesion.estado.etid = piri;

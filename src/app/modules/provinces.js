@@ -171,6 +171,9 @@ function popupProvincia(feature) {
 			row.els = [];
 			// suma total (con redondeo)
 			let sumtotal = Math.round(sumPropInfoTaxon(infosar, obj.prop, config.treeUri));
+			// el IFN4 da la superficie forestal de la provincia, no por especie
+			if (obj.prop === "forestSurface" && sumtotal == 0 && prprops[ifn] && prprops[ifn].forestSurfaceTotal)
+				sumtotal = Math.round(prprops[ifn].forestSurfaceTotal);
 			// taxones seleccionados (si los hay)
 			for (let tx of Sesion.taxones) {
 				// obtengo suma de la especies

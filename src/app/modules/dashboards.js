@@ -27,30 +27,22 @@ async function dashboardParcela() {
 	initTimedEvent( { content_type: 'plot', content_id: piri } );
 	const logUrls = { cache: 0, red: 0 };
 
-	// pido datos a CRAFTS de la parcela
-	if (piri.startsWith(config.prefixes.pifn2)) {
-		await getPlotinfo(piri, "ifn2", logUrls);
-		if (Datos.parcinfos[piri].plotifn3) {
-			const opiris = Array.isArray(Datos.parcinfos[piri].plotifn3)? Datos.parcinfos[piri].plotifn3 : [ Datos.parcinfos[piri].plotifn3 ];
-			for (const opiri of opiris)
-				await getPlotinfo(opiri, "ifn3", logUrls);
+	// pido datos a CRAFTS de la parcela y de sus parcelas en los otros inventarios
+	const ifnpar = config.ifnVersions.find(ifnev => piri.startsWith(config.prefixes['p' + ifnev]));
+	if (ifnpar) {
+		await getPlotinfo(piri, ifnpar, logUrls);
+		for (const ifnev of config.ifnVersions) {
+			if (ifnev === ifnpar)
+				continue;
+			const opiris = Datos.parcinfos[piri]["plot" + ifnev];
+			if (opiris) {
+				for (const opiri of (Array.isArray(opiris)? opiris : [ opiris ]))
+					await getPlotinfo(opiri, ifnev, logUrls);
+			}
+			else if (Sesion.estado.oifns[ifnev])
+				delete Sesion.estado.oifns[ifnev];
 		}
-		else if (Sesion.estado.oifns.ifn3)
-			delete Sesion.estado.oifns.ifn3;
 	}
-	else if (piri.startsWith(config.prefixes.pifn3)) {
-		await getPlotinfo(piri, "ifn3", logUrls);
-		if (Datos.parcinfos[piri].plotifn2) {
-			const opiris = Array.isArray(Datos.parcinfos[piri].plotifn2)? Datos.parcinfos[piri].plotifn2 : [ Datos.parcinfos[piri].plotifn2 ];
-			for (const opiri of opiris)
-				await getPlotinfo(opiri, "ifn2", logUrls);
-		}
-		else if (Sesion.estado.oifns.ifn2)
-			delete Sesion.estado.oifns.ifn2;
-	}
-	else if (piri.startsWith(config.prefixes.pifn4))
-		await getPlotinfo(piri, "ifn4", logUrls);
-	// TODO: extraer casos del ifn4 cuando esté
 	// no debería haber ningún otro caso...
 	
 	//console.log(Datos.parcinfos[piri]);
@@ -428,7 +420,8 @@ function renderDashboard(noTimedEvent) {
 					if (!medidasDC[splab])
 						medidasDC[splab] = {};
 					// extraigo valor de clase diamétrica
-					const vdc = Number(isdcel.diameterClass.substring(isdcel.diameterClass.length -2, isdcel.diameterClass.length));
+					// número final de la clase (DC5, DC10... también en las IRIs de forestexp)
+					const vdc = Number((isdcel.diameterClass.match(/(\d+)$/) || [])[1]);
 					// incluyo valor de DC si no estaba
 					if (!valoresDC.includes(vdc))
 						valoresDC.push(vdc);

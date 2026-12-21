@@ -226,13 +226,11 @@ function popupParcela(plot) {
 		if (dclab)	
 			parctemp.dataCapture = getLiteral(dict.dataCapture) + " " + dclab;
 	}
-	// otherInvs (TODO: rehacer con el IFN4)
-	const potro = config.ifnVersions[0] === plot.ifn? config.ifnVersions[1] : config.ifnVersions[0];
-	if (plot["plot" + potro]) {
-		parctemp.otherInvs = getLiteral(dict.otherinvs) + ": " + getLiteral(dict[potro.toUpperCase()]);
-		// IMPORTANTE: si habilito esto, hago la comparación automática (desactivado a petición de los forestales)
-		//parctemp[potro] = true; // añadido para poner la comparación del inventario en el dashboard
-	}
+	// otherInvs: inventarios con parcela enlazada
+	// (no activo la comparación automática en el dashboard, a petición de los forestales)
+	const otros = config.ifnVersions.filter(ifnev => ifnev !== plot.ifn && plot["plot" + ifnev]);
+	if (otros.length > 0)
+		parctemp.otherInvs = getLiteral(dict.otherinvs) + ": " + otros.map(o => getLiteral(dict[o.toUpperCase()])).join(", ");
 	// provincia
 	if (plot.prov && Datos.provs[plot.prov]) {
 		if (Datos.provs[plot.prov].label)

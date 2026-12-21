@@ -13,6 +13,7 @@ import { pintarProvincias, quitarProvincias } from './provinces.js';
 import { pintarTeselas, quitarTeselas, popupTesela } from './patches.js';
 import { pintarParcelas, quitarParcelas, popupParcela, ajustarColorParcelas } from './plots.js';
 import { pintarArboles, quitarArboles } from './trees.js';
+import { getMapaActivo, getCapaMapa } from './forestexp.js';
 import { initMapEvent, sendTimedEvent, sendMapTimeoutEvent, setEventData } from './events.js';
 
 
@@ -163,13 +164,9 @@ function actualizarMapaBase() {
 
 
 ////////////////////////////
-// CAPA DEL MFE50 (actualizar para otros mapas)
+// CAPA DEL MAPA LIGADO A LA EDICIÓN DEL INVENTARIO
 function getMapLayer(zoom) {
-	for (const ml of config.mapLayers) {
-		if (ml.zmin <= zoom && ml.zmax >= zoom)
-			return ml;	
-	}
-	return null;
+	return getCapaMapa(getMapaActivo(Sesion.estado.ifn), zoom);
 }
 
 
@@ -203,11 +200,24 @@ async function actualizarMapa() {
 	const zoomCelda = Sesion.zoom > config.zMaxCelda? config.zMaxCelda : Sesion.zoom;
 	Sesion.zoomUsados[zoomCelda] = true; // para el cacheo
 	const grid = getGrid(Mimapa.getBounds(), zoomCelda);
+
+	// mapa ligado a la edición del inventario y su capa
+	const mapaActivo = getMapaActivo(Sesion.estado.ifn);
+	const capaActiva = getCapaMapa(mapaActivo, zoomCelda);
+	const capaPortugal = getCapaMapa(config.mapaPortugal, zoomCelda);
+	// hay cambio de capa si cambia el mapa o la capa del mapa o la del COS2018
+	const firmaCapas = mapaActivo + ':' + (capaActiva? capaActiva.layer : '') + '|' + (capaPortugal? capaPortugal.layer : '');
+	const firmaPrevia = Sesion.firmaCapas;
+	Sesion.firmaCapas = firmaCapas;
 	
 	// inicializaciones progreso y estadísticos
 	Sesion.infoTeselas = {
 		celdas: (1 + grid.cellE - grid.cellW) * (1 + grid.cellN - grid.cellS),
-		cambioCapa: getMapLayer(zoomPrevio) !== getMapLayer(Sesion.zoom),
+		mapa: mapaActivo,
+		capa: capaActiva? capaActiva.layer : null,
+		// capa de cada mapa (para elegir la geometría de cada tesela)
+		capas: { [mapaActivo]: capaActiva? capaActiva.layer : null, [config.mapaPortugal]: capaPortugal? capaPortugal.layer : null },
+		cambioCapa: firmaPrevia !== firmaCapas,
 		celdasMediadas: [],
 		teselasTotales: 1000, // para que no sea 0
 		teselasCompletadas: 0,
@@ -275,8 +285,8 @@ async function actualizarMapa() {
 	//
 	// detecto si hay que mostrar las teselas
 	//if (Sesion.estado.layer === "landcover")
-	if (Sesion.estado.mapDetails === "patches" || 
-			(Sesion.estado.mapDetails === "auto" && Sesion.estado.mapType === "default" && Sesion.zoom >= config.zParcela)) {
+	if (capaActiva && (Sesion.estado.mapDetails === "patches" ||
+			(Sesion.estado.mapDetails === "auto" && Sesion.estado.mapType === "default" && Sesion.zoom >= config.zParcela))) {
 		Sesion.infoTeselas.pintar = true;		
 	}
 	// procesamiento teselas	
@@ -294,7 +304,8 @@ async function actualizarMapa() {
 					zoom: zoomCelda,
 					cellX: x,
 					cellY: y,
-					et: 'z' + zoomCelda + '_x' + x + '_y' + y,
+					et: 'z' + zoomCelda + '_x' + x + '_y' + y + '_' + mapaActivo,
+					mapa: mapaActivo,
 					idtimeout: idtimeout // para actualizar Sesion.infoTeselas sólo si toca
 				};
 				// guardo objcelda

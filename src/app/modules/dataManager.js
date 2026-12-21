@@ -7,7 +7,7 @@ import { parse } from 'wkt';
 import { saveAs } from 'file-saver';
 
 import { Datos, Crafts, Sesion } from '../main.js';
-import { getMapLayer } from './map.js';
+import { lista, val, numIfn, geomToGeoJSON, getCapaMapa, getMapaTesela, normalizarTesela, normalizarInfoSpeciesProvincia, normalizarFichaParcela } from './forestexp.js';
 import { pintarTeselas } from './patches.js';
 import { pintarParcelas } from './plots.js';
 import { pintarArboles } from './trees.js';
@@ -161,31 +161,54 @@ function initClass(objbase, cluri) {
 //////////////////////////////////////
 // INICIALIZACIONES PROVEEDOR DE DATOS
 // obtengo todos los usos para las teselas
-async function getUsesInfo() {	
+async function getUsesInfo() {
 	// miro si están los usos en la caché
 	const usosurl = config.craftsConfig.api + "/object?id=misusos";
 	await Crafts.getCacheData(usosurl).then(data => {
-		// guardo 
-		Datos.usos = data;		
+		// guardo
+		Datos.usos = data;
     })
     .catch(async error => {
   		console.debug("No están los usos en la caché...");
-  			
-		// obtengo pares de superclase-subclase de los usos (NO CACHEABLE)
-		const datos = await Crafts.getData(config.craftsConfig.queryNopars, 
-			{ queryName: "useSubclasses" }, true);
-		// analizo cada fila de los resultados
-		for (let row of datos.results.bindings) {
-			// obtengo datos
-			const supuri = row.sup.value;
-			const suburi = row.sub.value;
+
+  		// usos alineados con ILU con sus etiquetas, especies y uso ILU de cabecera (NO CACHEABLE)
+  		const datosUsos = await Crafts.getData(config.craftsConfig.queryNopars, { queryName: "uses" }, true);
+  		for (const row of datosUsos.results.bindings) {
+  			const uuri = val(row, 'use');
+  			initClass(Datos.usos, uuri);
+  			const uso = Datos.usos[uuri];
+  			uso.label = {};
+  			if (val(row, 'labelEs'))
+  				uso.label.es = val(row, 'labelEs');
+  			if (val(row, 'labelEn'))
+  				uso.label.en = val(row, 'labelEn');
+  			if (val(row, 'scheme'))
+  				uso.scheme = val(row, 'scheme');
+  			if (val(row, 'top'))
+  				uso.top = val(row, 'top');
+  			// especies (algunos usos del COS2018): puede haber una fila por especie
+  			if (val(row, 'species')) {
+  				uso.species = uso.species || [];
+  				if (!uso.species.includes(val(row, 'species')))
+  					uso.species.push(val(row, 'species'));
+  			}
+  		}
+
+		// jerarquía de usos a partir del padre de cada uso (cada uso tiene un único padre, hasta los cinco de ILU)
+		for (let row of datosUsos.results.bindings) {
+			const supuri = val(row, 'parent');
+			const suburi = val(row, 'use');
+			if (!supuri)
+				continue;
 			// inicializo clases
 			initClass(Datos.usos, supuri);
 			initClass(Datos.usos, suburi);
-			// guardo subclase
-			Datos.usos[supuri].subclasses.push(suburi);
-			// guardo superclase
-			Datos.usos[suburi].superclasses.push(supuri);
+			// guardo subclase (sin repetir)
+			if (!Datos.usos[supuri].subclasses.includes(suburi))
+				Datos.usos[supuri].subclasses.push(suburi);
+			// guardo superclase (sin repetir)
+			if (!Datos.usos[suburi].superclasses.includes(supuri))
+				Datos.usos[suburi].superclasses.push(supuri);
 		}
 		// obtengo usos expandidos
 		let evuuris = Object.keys(Datos.usos);
@@ -207,48 +230,48 @@ async function getUsesInfo() {
 				else // hay que esperar a la siguiente iteración
 					newevuuris.push(uuri);
 			}
+			// evito un bucle infinito si hubiera un ciclo
+			if (newevuuris.length == evuuris.length) {
+				console.error("Ciclo en la jerarquía de usos: " + newevuuris.join(", "));
+				break;
+			}
 			// actualizo lista de tipos a evaluar
 			evuuris = newevuuris;
 		}
-		
-		// obtengo los usos
-		const uuris = Object.keys(Datos.usos);
-	
-		// ahora obtengo la información de cada uso
-	
-		// inicializo las promesas
-		let promesas = [];
-	
-		// pido descomponer en objetos para la llamada resources de CRAFTS
-		const objrs = descomponerCraftsResources('Use', uuris); 
-		// ya tengo los objetos a pedir, lanzo las peticiones en paralelo a CRAFTS
-		for (let objr of objrs) {
-			// creo una promesa para cada petición
-			promesas.push( new Promise(async function(resolve, reject) {
-				try {
-					// hago la llamada a CRAFTS	y espero resultados (NO CACHEABLE)
-					let datos = await Crafts.getData(config.craftsConfig.resourcesTemplate, objr, true);
-					// convierto en array si es necesario
-					if (!Array.isArray(datos))
-						datos = [ datos ];
-					// actualizo uso a uso
-					for (let dato of datos)
-						Object.assign(Datos.usos[dato.iri], dato);
-					// resuelvo la promesa
-					resolve(true);
-				} catch(err) {
-					reject(err);
-				}
-			}) );
-		}	
-		// espero a que terminen todas las promesas
-		await Promise.all(promesas);	
-	
-		// guardo en la caché		
+
+		// guardo en la caché
 		Crafts.cacheandoAdhoc(usosurl, Datos.usos);
-    });	
+    });
 }
-	
+
+
+// obtengo los códigos de los inventarios y mapas (etiquetas de las IRIs de las fichas)
+async function getCodesInfo() {
+	const codurl = config.craftsConfig.api + "/object?id=miscodigos";
+	await Crafts.getCacheData(codurl).then(data => {
+		Datos.codigos = data;
+	})
+	.catch(async error => {
+		console.debug("No están los códigos en la caché...");
+		const datos = await Crafts.getData(config.craftsConfig.queryNopars, { queryName: "codes" }, true);
+		Datos.codigos = {};
+		for (const row of datos.results.bindings) {
+			const iri = val(row, 'iri');
+			const cod = { label: {} };
+			if (val(row, 'labelEs'))
+				cod.label.es = val(row, 'labelEs');
+			if (val(row, 'labelEn'))
+				cod.label.en = val(row, 'labelEn');
+			if (val(row, 'code'))
+				cod.code = val(row, 'code');
+			if (val(row, 'scheme'))
+				cod.scheme = val(row, 'scheme');
+			Datos.codigos[iri] = cod;
+		}
+		Crafts.cacheandoAdhoc(codurl, Datos.codigos);
+	});
+}
+
 
 // info de todos los taxones
 async function getTaxonsInfo() {
@@ -483,66 +506,79 @@ async function getProvincesInfo() {
 	// miro si están las provincias en la caché
 	const provurl = config.craftsConfig.api + "/object?id=misprovs";
 	await Crafts.getCacheData(provurl).then(data => {
-		// guardo 
-		Datos.provs = data;		
+		// guardo
+		Datos.provs = data;
     })
     .catch(async error => {
   		console.debug("No están las provincias en la caché...");
-  		
-		// 1) obtengo las regiones NUTS3 de Portugal y las provincias base de España
-		// regiones NUTS3 de Portugal
+
+		// 1) regiones NUTS3 de Portugal continental, con su geometría (COS2018 en forestexp)
 		let nuts3 = [];
-		const datos = await Crafts.getData(config.craftsConfig.queryNopars, 
-			{ queryName: "portugueseNUTS3" }, true); // no la cacheo
+		const datos = await Crafts.getData(config.craftsConfig.queryNopars,
+			{ queryName: "nuts3Portugal" }, true); // no la cacheo
 		for (let row of datos.results.bindings) {
-			// obtengo datos
-			let prov = { 
-				iri: row.prov.value,
-				isPortuguese: true
+			const prov = {
+				iri: val(row, 'nuts3'),
+				label: val(row, 'name'),
+				isPortuguese: true,
+				geometry: geomToGeoJSON(val(row, 'geom'))
 			};
-			// guardo cada resultado
 			Datos.provs[prov.iri] = prov;
 			nuts3.push(prov.iri);
 		}
-		//	provincias base de España
-		let prbase = [];
-		const datos2 = await Crafts.getData(config.craftsConfig.queryNopars, 
-			{ queryName: "baseProvinces" }, true); // no la cacheo
-		for (let row of datos2.results.bindings) {
-			// obtengo datos
-			let prov = { iri: row.prov.value };
-			// guardo cada resultado
+
+		// 2) provincias base de España (con sus provincias en cada inventario) y sus geometrías
+		const prbase = [];
+		const datos2 = await Crafts.getData(config.craftsConfig.queryNopars,
+			{ queryName: "provinces" }, true); // no la cacheo
+		for (const row of datos2.results.bindings) {
+			const prov = {
+				iri: val(row, 'province'),
+				label: val(row, 'name'),
+				adminCode: val(row, 'adminCode'),
+				autonomyName: val(row, 'autonomyName'),
+				west: Number(val(row, 'west')),
+				east: Number(val(row, 'east')),
+				south: Number(val(row, 'south')),
+				north: Number(val(row, 'north'))
+			};
+			// provincia de cada inventario
+			for (const ifn of config.ifnVersions) {
+				const priri = val(row, 'provinceIfn' + numIfn(ifn));
+				if (priri)
+					prov[ifn] = { iri: priri };
+			}
 			Datos.provs[prov.iri] = prov;
 			prbase.push(prov.iri);
 		}
-  		
-		// 2) obtengo los datos de las regiones NUTS3 de Portugal y las provincias base de España
-		
+		const datos3 = await Crafts.getData(config.craftsConfig.queryProvinceGeometries,
+			{ level: config.provinceGeometryLevel }, true); // no la cacheo
+		for (const row of datos3.results.bindings) {
+			const prov = Datos.provs[val(row, 'province')];
+			if (prov)
+				prov.geometry = geomToGeoJSON(val(row, 'geom'));
+		}
+
+		// 3) datos de las regiones NUTS3 de Portugal y de las provincias de cada inventario
+
 		// inicializo las promesas
-		let promesas = [];	
-	
+		let promesas = [];
+
 		// NUTS3
-	
-		// pido descomponer en objetos para la llamada resources de CRAFTS	
-		const objrs = descomponerCraftsResources('PortugueseNUTS3', nuts3);			
-		// ya tengo los objetos a pedir, lanzo las peticiones en paralelo a CRAFTS		
+
+		// existencias del IFN6 de Portugal por formación dominante (elemento NUTS3Portugal)
+		const objrs = descomponerCraftsResources('NUTS3Portugal', nuts3);
+		// ya tengo los objetos a pedir, lanzo las peticiones en paralelo a CRAFTS
 		for (let objr of objrs) {
 			// creo una promesa para cada petición
 			promesas.push( new Promise(async function(resolve, reject) {
 				try {
 					// hago la llamada a CRAFTS	y espero resultados (NO CACHEABLE)
 					let datos = await Crafts.getData(config.craftsConfig.resourcesTemplate, objr, true);
-					// convierto en array si es necesario
-					if (!Array.isArray(datos))
-						datos = [ datos ];			
 					// actualizo nuts3 a nuts3
-					for (let dato of datos) {
-						if (dato.infoSpecies) 
-							Datos.provs[dato.iri].infoSpecies = dato.infoSpecies;
-						if (dato.label)
-							Datos.provs[dato.iri].label = dato.label;
-						if (dato.wkt)
-							Datos.provs[dato.iri].geometry = parse(dato.wkt); // transformo a GeoJSON					
+					for (let dato of lista(datos)) {
+						if (Datos.provs[dato.iri] && dato.infoSpecies)
+							Datos.provs[dato.iri].infoSpecies = normalizarInfoSpeciesProvincia(dato.infoSpecies);
 					}
 					// resuelvo la promesa
 					resolve(true);
@@ -551,48 +587,51 @@ async function getProvincesInfo() {
 				}
 			}) );
 		}
-	
-		// provincias base
-	
-		// pido descomponer en objetos para la llamada resources de CRAFTS	
-		const objrs2 = descomponerCraftsResources('BaseProvince', prbase);			
-		// ya tengo los objetos a pedir, lanzo las peticiones en paralelo a CRAFTS		
-		for (let objr of objrs2) {
-			// creo una promesa para cada petición
-			promesas.push( new Promise(async function(resolve, reject) {
-				try {
-					// hago la llamada a CRAFTS	y espero resultados (NO CACHEABLE)
-					let datos = await Crafts.getData(config.craftsConfig.resourcesTemplate, objr, true);
-					// convierto en array si es necesario
-					if (!Array.isArray(datos))
-						datos = [ datos ];			
-					// actualizo provincia a provincia
-					for (let dato of datos) {
-						Object.assign(Datos.provs[dato.iri], dato);
-						// reajuste geometría
-						if (Datos.provs[dato.iri].wkt) {
-							Datos.provs[dato.iri].geometry = parse(Datos.provs[dato.iri].wkt); // transformo a GeoJSON
-							delete Datos.provs[dato.iri].wkt;
+
+		// provincias de cada inventario (ProvinceIfn2, ProvinceIfn3, ProvinceIfn4)
+		for (const ifn of config.ifnVersions) {
+			// IRI de la provincia del inventario -> provincia base
+			const deInventario = {};
+			for (const pruri of prbase) {
+				if (Datos.provs[pruri][ifn])
+					deInventario[Datos.provs[pruri][ifn].iri] = pruri;
+			}
+			const objrs2 = descomponerCraftsResources('ProvinceIfn' + numIfn(ifn), Object.keys(deInventario));
+			for (const objr of objrs2) {
+				promesas.push( new Promise(async function(resolve, reject) {
+					try {
+						// hago la llamada a CRAFTS y espero resultados (NO CACHEABLE)
+						const datos = await Crafts.getData(config.craftsConfig.resourcesTemplate, objr, true);
+						for (const dato of lista(datos)) {
+							const pruri = dato.baseProvince || deInventario[dato.iri];
+							const prifn = Datos.provs[pruri] ? Datos.provs[pruri][ifn] : undefined;
+							if (!prifn)
+								continue;
+							if (dato.infoSpecies)
+								prifn.infoSpecies = normalizarInfoSpeciesProvincia(dato.infoSpecies);
+							if (dato.begins)
+								prifn.begins = dato.begins;
+							if (dato.ends)
+								prifn.ends = dato.ends;
+							if (dato.numberPlots != null)
+								prifn.nallplots = dato.numberPlots;
+							// superficie forestal total (en el IFN4 no está por especie)
+							if (dato.forestSurfaceHa != null)
+								prifn.forestSurfaceTotal = dato.forestSurfaceHa;
 						}
+						resolve(true);
+					} catch(err) {
+						reject(err);
 					}
-					// resuelvo la promesa
-					resolve(true);
-				} catch(err) {
-					reject(err);
-				}
-			}) );
+				}) );
+			}
 		}
-	
+
 		// espero a que terminen todas las promesas
-		await Promise.all(promesas);	
-		promesas = [];
-		
-		// sigo con las siguientes consultas, que antes estaban cacheadas
-	
-		// 3) consulta "countPlotsPerAllTaxonsProv" (LENTA)
-		// obtengo todas las uris de las especies
+		await Promise.all(promesas);
+
+		// 4) número de parcelas por provincia base y taxón en cada inventario
 		const txuris = Object.keys(Datos.taxones);
-		// inicializo nplots de todas las especies para todas las provincias CON DATOS DE PARCELAS y por inventario
 		for (let ifn of config.ifnVersions) {
 			for (let pruri of prbase) {
 				const prov = Datos.provs[pruri];
@@ -603,74 +642,19 @@ async function getProvincesInfo() {
 				}
 			}
 		}
-		// una promesa con una llamada a CRAFTS por versión de inventario
-		for (let ifn of config.ifnVersions) {
-			promesas.push( new Promise(async function(resolve, reject) {
-				try {
-					// hago la llamada a CRAFTS	y espero resultados (NO CACHEABLE)
-					//const objr = { "ifn": ifn, 'ancestor': taxontop }; // versión anterior: countPlotsPerAllTaxonsProv_old
-					const objr = { [ifn]: true };
-					let datos = await Crafts.getData(config.craftsConfig.queryCountPlotsPerAllTaxonsProv, objr, true);
-					// guardo el número de parcelas por provincia y especie
-					for (let row of datos.results.bindings) {
-						// obtengo datos
-						const pruri = row.prov.value;
-						const txuri = row.tx.value;
-						const nplots = Number(row.nplots.value);	
-						// y guardo número de parcelas en la provincia por especie
-						const prov = Datos.provs[pruri];
-						if (prov && prov[ifn] && prov[ifn].nplots) 
-							prov[ifn].nplots[txuri] = nplots;
-					}
-					// resuelvo la promesa
-					resolve(true);
-				} catch(err) {
-					reject(err);
-				}
-			}) );
+		const objifns = {};
+		for (const ifn of config.ifnVersions)
+			objifns[ifn] = true;
+		// hago la llamada a CRAFTS y espero resultados (NO CACHEABLE)
+		const datos4 = await Crafts.getData(config.craftsConfig.queryCountPlotsPerTaxonProv, objifns, true);
+		for (const row of datos4.results.bindings) {
+			const prov = Datos.provs[val(row, 'province')];
+			const ifn = val(row, 'source');
+			if (prov && prov[ifn] && prov[ifn].nplots)
+				prov[ifn].nplots[val(row, 'taxon')] = Number(val(row, 'numberPlots'));
 		}
-		// espero a que terminen todas las promesas
-		await Promise.all(promesas);  		
-	
-		/* YA NO MUESTRO ESTA INFO (no muy relevante)
-		// 4) proceso la consulta  "countTreesPerTaxonProv"	
-		// inicializo ntrees para todas las provincias CON DATOS DE PARCELAS y por inventario
-		for (let ifn of config.ifnVersions) {
-			for (let pruri of prbase) {
-				const prov = Datos.provs[pruri];
-				if (prov[ifn])
-					prov[ifn].ntrees = {};
-			}
-		}
-		// una promesa con una llamada a CRAFTS por versión de inventario
-		for (let ifn of config.ifnVersions) {	
-			promesas.push( new Promise(async function(resolve, reject) {
-				try {
-					// hago la llamada a CRAFTS	y espero resultados
-					const objr = { "ifn": ifn };
-					let datos = await Crafts.getData(config.craftsConfig.queryCountTreesPerTaxonProv, objr);
-					// guardo el número de parcelas por provincia y especie
-					for (let row of datos.results.bindings) {
-						// obtengo datos
-						const pruri = row.prov.value;
-						const txuri = row.tx.value;
-						const ntrees = Number(row.ntrees.value);
-						// y guardo número de árboles por especie en la provincia
-						const prov = Datos.provs[pruri];
-						if (prov && prov[ifn] && prov[ifn].ntrees) 
-							prov[ifn].ntrees[txuri] = ntrees;
-					}
-					// resuelvo la promesa
-					resolve(true);
-				} catch(err) {
-					reject(err);
-				}
-			}) );
-		}
-		// espero a que terminen todas las promesas
-		await Promise.all(promesas);*/	
-	
-		// guardo en la caché		
+
+		// guardo en la caché
 		Crafts.cacheandoAdhoc(provurl, Datos.provs);
   	});
 }
@@ -680,17 +664,18 @@ async function getProvincesInfo() {
 // PATCHES
 //////////
 // función clave para obtener los candidatos para cachear datos de teselas
-function getCeldasTeselasCandidatas(arriba, ocgm, cz) {
-	// extraigo la capa del mapa
-	const maplayer = getMapLayer(cz);
+// (las etiquetas de las celdas llevan el mapa: z7_x10_y20_mfe50)
+function getCeldasTeselasCandidatas(arriba, ocgm, cz, mapa) {
+	// extraigo las capas del mapa y del COS2018 (que va en las mismas celdas): el rango de zooms con las mismas capas
+	const capas = [getCapaMapa(mapa, cz), getCapaMapa(config.mapaPortugal, cz)].filter(c => c);
 	// en las capas con "areamin" no permito cachear hacia arriba
 	// (de otra manera aberraciones por cambio área mínima)
-	const zini = maplayer.areamin? cz : maplayer.zmin;
+	const zini = capas.some(c => c.areamin)? cz : Math.max(...capas.map(c => c.zmin));
 	// hacia abajo preinicializo al zoom máximo
-	let zfin = maplayer.zmax;
+	let zfin = Math.min(...capas.map(c => c.zmax));
 	// sólo permito un máximo de 3 niveles para evitar explosión
 	if (zfin > cz + 3)
-		zfin = cz +3;	
+		zfin = cz +3;
 	// obtengo candidatos sin incluir el zoom cz
 	let objc = {};
 	for (let z=zini; z<=zfin; z++) {
@@ -700,57 +685,71 @@ function getCeldasTeselasCandidatas(arriba, ocgm, cz) {
 				objc[z] = []; // un array por nivel de zoom
 				for (let x=ocgm[z].cellW; x<=ocgm[z].cellE; x++) {
 					for (let y=ocgm[z].cellS; y<=ocgm[z].cellN; y++) {
-						const et = 'z' + z + '_x' + x + '_y' + y;
+						const et = 'z' + z + '_x' + x + '_y' + y + '_' + mapa;
 						objc[z].push(et); // le enchufo la etiqueta
 					}
 				}
-			}		
+			}
 		}
 	}
 	return objc;
 }
-function getQueryCeldaTeselas(cellX, cellY, zoom) {
-	// preparo objeto consulta celda
+// área mínima de las teselas (m2) en las capas con "areamin" (las de los zooms más bajos)
+function getAreaMinCelda(zoom) {
+	const potencia = Math.pow(4, zoom - 6); // debe ser entre 4 (2D) en vez de 2 (1D)
+	return config.minAreaStep6 / potencia;
+}
+// consultas de una celda: la del mapa español y, si la celda toca Portugal, la del COS2018
+function getQueriesCeldaTeselas(cellX, cellY, zoom, mapa) {
 	const bounds = getCeldaBounds(cellX, cellY, zoom);
-	// extraigo la capa del mapa
-	const maplayer = getMapLayer(zoom);
-	let qobj = {
-		"layer" : maplayer.layer,
-		"latsouth" : bounds.getSouth(),
-		"latnorth" : bounds.getNorth(),
-		"lngwest" : bounds.getWest(),
-		"lngeast" : bounds.getEast(),
-		"limit" : 10000
-	};
-	// restricción de areamin SÓLO PARA CAPA LOWRES
-	if (maplayer.areamin) {
-		const potencia = Math.pow(4, zoom - 6); // debe ser entre 4 (2D) en vez de 2 (1D)
-		qobj.areamin = config.minAreaStep6 / potencia;
+	const qobjs = [];
+	for (const m of [mapa, config.mapaPortugal]) {
+		if (!m || !config.mapas[m])
+			continue;
+		const cfg = config.mapas[m];
+		// la consulta de Portugal sólo si la celda toca su zona
+		if (cfg.zona && !L.latLngBounds(cfg.zona).intersects(bounds))
+			continue;
+		const capa = getCapaMapa(m, zoom);
+		if (!capa)
+			continue;
+		const qobj = {
+			"query": cfg.query,
+			"layer": capa.layer,
+			"latSouth": bounds.getSouth(),
+			"latNorth": bounds.getNorth(),
+			"lngWest": bounds.getWest(),
+			"lngEast": bounds.getEast(),
+			"limit": 10000
+		};
+		if (capa.areamin)
+			qobj.minAreaHa = getAreaMinCelda(zoom) / 10000;
+		qobjs.push({ mapa: m, capa: capa.layer, qobj: qobj });
 	}
-	// devuelvo
-	return qobj;
+	return qobjs;
 }
 async function discoverPatchesInCell(objcell, sesion) {
-	// preparo qobj por si tengo que hacer una petición a CRAFTS
-	let qobj = getQueryCeldaTeselas(objcell.cellX, objcell.cellY, objcell.zoom);
-	
+	// área mínima por si tengo que inferir de las celdas de zooms más altos
+	const capaCelda = getCapaMapa(objcell.mapa, objcell.zoom);
+	const areamin = capaCelda && capaCelda.areamin? getAreaMinCelda(objcell.zoom) : null;
+
 	// preinicializo la celda si no existe
 	if (!Datos.celdasTeselas[objcell.et])
 		Datos.celdasTeselas[objcell.et] = { "pending": true };
-	
+
 	// OBTENGO CANDIDATOS PARA EL CACHEO
 	// obtengo matriz de grids para esta celda (pero sólo para los zooms usados)
 	const ocgm = getCeldaGridMatrix(objcell.cellX, objcell.cellY, objcell.zoom, sesion.zoomUsados);
 	// aquí tengo las celdas candidatas por nivel de zoom (generales y específicas, incluyendo la etiqueta de mycell)
-	const candgen = getCeldasTeselasCandidatas(true, ocgm, objcell.zoom);
-	const candesp = getCeldasTeselasCandidatas(false, ocgm, objcell.zoom);
-	
+	const candgen = getCeldasTeselasCandidatas(true, ocgm, objcell.zoom, objcell.mapa);
+	const candesp = getCeldasTeselasCandidatas(false, ocgm, objcell.zoom, objcell.mapa);
+
 	// compruebo si hay que obtener las teselas de la celda
 	if (Datos.celdasTeselas[objcell.et].pending) {
-		// obtengo las teselas de la celda		
+		// obtengo las teselas de la celda
 		// inicializo turis como un objeto para guardar las teselas recuperadas
 		let turis = {};
-		
+
 		// si la celda no está en una zona válida (Iberia o Canarias) me ahorro las consultas
 		let valida = false;
 		const celdabounds = getCeldaBounds(objcell.cellX, objcell.cellY, objcell.zoom);
@@ -758,11 +757,11 @@ async function discoverPatchesInCell(objcell, sesion) {
 			const zonabounds = L.latLngBounds(zona);
 			if (zonabounds.intersects( celdabounds ) )
 				valida = true;
-		}	
+		}
 		if (valida) {
 			// intento cachear datos
 			let bingo = false;
-			// para el cacheo tengo en cuenta si es la CAPA LOWRES	
+			// para el cacheo tengo en cuenta si es la CAPA LOWRES
 			// 1) posible inferencia: tengo los datos de la celda del nivel superior (no posible en LOWRES)
 			// (en la llamada a getCeldasTeselasCandidatas ya se tiene en cuenta que en LOWRES no se puede cachear de arriba)
 			for (const z in candgen) {
@@ -776,7 +775,6 @@ async function discoverPatchesInCell(objcell, sesion) {
 					}
 					// guardo datos en caso de bingo
 					if (bingo) {
-						//console.info("Cacheo gen para celda " + objcell.et); // TODO
 						for (const et of candgen[z]) { // necesito todas las celdas de z
 							for (let turi of Datos.celdasTeselas[et]) {
 								// sólo incluyo las teselas contenidas en la celda
@@ -792,7 +790,7 @@ async function discoverPatchesInCell(objcell, sesion) {
 			// 2) posible inferencia: tengo todos los datos de las celdas específicas
 			if (!bingo) {
 				for (const z in candesp) {
-					if (!bingo) {			
+					if (!bingo) {
 						bingo = true; // inicializo para este bucle
 						for (const et of candesp[z]) { // necesito todas las celdas de z
 							if (!Datos.celdasTeselas[et] || Datos.celdasTeselas[et].pending) {
@@ -802,11 +800,10 @@ async function discoverPatchesInCell(objcell, sesion) {
 						}
 						// guardo datos en caso de bingo
 						if (bingo) {
-							//console.info("Cacheo esp para celda " + objcell.et); // TODO
 							for (const et of candesp[z]) { // necesito todas las celdas de z
 								for (let turi of Datos.celdasTeselas[et]) {
 									// sólo las que superen el área mínima de tenerlo
-									if (!qobj.areamin || Datos.teselas[turi].area >= qobj.areamin) 
+									if (!areamin || Datos.teselas[turi].area >= areamin)
 										turis[turi] = true;
 								}
 							}
@@ -814,82 +811,97 @@ async function discoverPatchesInCell(objcell, sesion) {
 					}
 				}
 			}
-		
-			// no hubo suerte, obtengo las teselas de la celda para la primera página
+
+			// no hubo suerte, obtengo las teselas de la celda (mapa español y, en su caso, Portugal)
 			if (!bingo) {
-				let indpag = 0;
-				let maspags = false;
-				do {
-					// ajuste offset
-					qobj.offset = indpag * qobj.limit;
-		
-					// hago la llamada a CRAFTS	y espero resultados (cacheable)
-					const datos = await Crafts.getData(config.craftsConfig.queryPatchesinbox, qobj, 
-						false, sesion.infoTeselas);
-				
-					// proceso los resultados (válido incluso con 0 resultados)
-					for (let row of datos.results.bindings) {
-						const { patch, poly, west, east, north, south, area } = row;
-						// continue only if not blank nodes
-						if (patch.type === "uri" && poly.type === "uri") {
-							// obtengo uri de la tesela
-							const turi = patch.value;
-							// recupero datos de la tesela y guardo si no estaba antes
+				for (const { mapa, capa, qobj } of getQueriesCeldaTeselas(objcell.cellX, objcell.cellY, objcell.zoom, objcell.mapa)) {
+					let indpag = 0;
+					let maspags = false;
+					do {
+						// ajuste offset
+						qobj.offset = indpag * qobj.limit;
+
+						// hago la llamada a CRAFTS	y espero resultados (cacheable)
+						const datos = await Crafts.getData(config.craftsConfig.queryPatchesinbox, qobj,
+							false, sesion.infoTeselas);
+
+						// proceso los resultados (válido incluso con 0 resultados)
+						for (let row of datos.results.bindings) {
+							if (!row.patch || row.patch.type !== "uri")
+								continue;
+							const turi = row.patch.value;
+							// sólo las teselas del mapa de la consulta (por si acaso)
+							if (!turi.startsWith(config.mapas[mapa].prefix))
+								continue;
+							// inicializo la tesela si no estaba antes
 							if (!Datos.teselas[turi]) {
-								const patchData = {
+								Datos.teselas[turi] = {
 									'iri': turi,
-									'poly': poly.value,
-									'west': Number(west.value),
-									'east': Number(east.value),
-									'north': Number(north.value),
-									'south': Number(south.value),
-									'area': Number(area.value),
+									'mapa': mapa,
+									'west': Number(val(row, 'west')),
+									'east': Number(val(row, 'east')),
+									'north': Number(val(row, 'north')),
+									'south': Number(val(row, 'south')),
+									// área en m2 (forestexp la da en ha)
+									'area': 10000 * Number(val(row, 'areaHa')),
 									'pending': true // marco que está pendiente recuperar sus datos
 								};
-								Datos.teselas[turi] = patchData;				
-							}	
+							}
+							// geometría de la capa (en la consulta, una por capa, pues L0 y L1 comparten IRI, y L2 y L3)
+							if (val(row, 'geom')) {
+								const tesela = Datos.teselas[turi];
+								tesela.geometries = tesela.geometries || {};
+								if (!tesela.geometries[capa])
+									tesela.geometries[capa] = geomToGeoJSON(val(row, 'geom'));
+							}
 							// guardo la uri de la tesela
 							turis[turi] = true; // si turi estuviera repetida se sobre-escribiría
 						}
-					}
-	
-					// detecto si hay más páginas
-					maspags = !(datos.results.bindings.length < qobj.limit);
-					// incremento el índice
-					indpag++;
-				} while(maspags);
+
+						// detecto si hay más páginas
+						maspags = !(datos.results.bindings.length < qobj.limit);
+						// incremento el índice
+						indpag++;
+					} while(maspags);
+				}
 			}
 		}
-		
+
 		// guardo turis en mi celda
-		Datos.celdasTeselas[objcell.et] = Object.keys(turis); // aquí me quedo sólo con las claves		
+		Datos.celdasTeselas[objcell.et] = Object.keys(turis); // aquí me quedo sólo con las claves
 	}
-	
+
 	// actualizo progreso
 	if (sesion.progreso && objcell.idtimeout == sesion.idTimeoutActualizar) {
 		sesion.infoTeselas.celdasMediadas.push(1);
 		sesion.progreso(true, sesion);
-	}	
+	}
 
 	// fue todo bien, resuelvo la promesa
 	return Promise.resolve();
 }
+// marco si una tesela es forestal (para no recalcular colores y popups del resto al filtrar por taxón)
+function marcarTeselaForestal(tesela) {
+	if (tesela.soilUse && Datos.usos[config.forestuse]) {
+		const tesusos = lista(tesela.soilUse);
+		tesela.forestal = Datos.usos[config.forestuse].expuris.filter(uuri => tesusos.includes(uuri)).length > 0;
+	}
+}
+// copia de la tesela para la caché ad hoc (sin las geometrías de los mapas españoles, que vienen en patchesInBox)
+function teselaParaCache(tesela) {
+	const { geometries, ...resto } = tesela;
+	return resto;
+}
 async function processPatches(idtimeout, objcells, dpcpromises, sesion) {
 	// espero a que terminen las promesas de discoverPatchesInCell
-	//console.time(idtimeout + " - patch discovery");
 	await Promise.all(dpcpromises);
-	//console.timeEnd(idtimeout + " - patch discovery");
-	
-	if (idtimeout != sesion.idTimeoutActualizar) 
+
+	if (idtimeout != sesion.idTimeoutActualizar)
 		return;
-	
-	// obtengo las uris de todas las teselas
-	const allturis = objcells.flatMap(objcell => Datos.celdasTeselas[objcell.et]);
-		
-	// ojo: puede haber duplicados ya que una tesela puede estar en varias celdas
-	// no merece la pena hacer un _.uniq porque es muy lento, 
-	// da igual pedir varias veces una tesela si sólo se guarda y se pinta una vez	
-	
+
+	// obtengo las uris de todas las teselas, sin repetir (una tesela puede estar en varias celdas)
+	const allturis = [...new Set(objcells.flatMap(objcell => Datos.celdasTeselas[objcell.et] || []))];
+
 	// obtengo las teselas listas y las que no tengo datos
 	const { readyturis, pendturis } = allturis.reduce((acc, turi) => {
 		const tesela = Datos.teselas[turi];
@@ -898,15 +910,15 @@ async function processPatches(idtimeout, objcells, dpcpromises, sesion) {
 		else acc.pendturis.push(turi);
 		return acc;
 	}, { readyturis: [], pendturis: [] });
-	
+
 	// obtengo el número de teselas pintadas
 	const pintadas = readyturis.filter( turi => Sesion.tesPintadas[turi] ).length;
-	
+
 	// consulto en la caché por si tuviera alguna tesela
 	// trabajo con misteselas, que ya tiene los datos de teselas procesados (por rendimiento)
 	const [objcache, pendingturis] = getCachedObjectMapping('misteselas', pendturis);
 	const cacheturis = Object.values(objcache).flat();
-	
+
 	// inicializo logging datos teselas y actualizo progreso
 	if (sesion.progreso) {
 		sesion.infoTeselas.teselasTotales = allturis.length;
@@ -914,66 +926,53 @@ async function processPatches(idtimeout, objcells, dpcpromises, sesion) {
 		sesion.infoTeselas.teselasPintadas = pintadas;
 		sesion.progreso(true, sesion);
 	}
-	
-	console.info("Extrayendo teselas. #total: " + allturis.length + " #pintadas: " + pintadas  + " #cargadas: " + readyturis.length 
+
+	console.info("Extrayendo teselas. #total: " + allturis.length + " #pintadas: " + pintadas  + " #cargadas: " + readyturis.length
 		+ " #pendientes (caché): " + cacheturis.length + " #pendientes (crafts): " + pendingturis.length);
-		
+
 	// inicializo promesas y objeto con las teselas extraídas con crafts a cachear
 	let promesas = [];
 	let objtescachear = {};
-	
+
 	// 1) empiezo con las peticiones a CRAFTS
 	if (pendingturis.length > 0) {
-		// pido descomponer en objetos para la llamada resources de CRAFTS	
-		const objrs = descomponerCraftsResources('Patch', pendingturis);	
+		// agrupo por mapa (cada mapa tiene su elemento en forestexp) y descompongo en objetos para la llamada resources
+		const pormapa = {};
+		for (const turi of pendingturis) {
+			const mapa = Datos.teselas[turi].mapa || getMapaTesela(turi);
+			if (!mapa)
+				continue;
+			pormapa[mapa] = pormapa[mapa] || [];
+			pormapa[mapa].push(turi);
+		}
+		let objrs = [];
+		for (const mapa in pormapa)
+			objrs = objrs.concat( descomponerCraftsResources(config.mapas[mapa].element, pormapa[mapa]) );
 		// permito un paralelismo de MAX_HILOS
 		const pagina = Math.ceil(objrs.length/MAX_HILOS);
-		for (let i=0; i<MAX_HILOS; i++) {	
+		for (let i=0; i<MAX_HILOS; i++) {
 			// una promesa por cada hilo
 			promesas.push( new Promise(async function(resolve, reject) {
 				try {
 					// voy página a página (y mientras siga en la misma sesión)
 					for (let j=0; j<pagina && (i + j*MAX_HILOS) < objrs.length && idtimeout == sesion.idTimeoutActualizar; j++) {
-						//console.info(idtimeout + " #hilo: " + i + " #objr: " + (i + j*MAX_HILOS));							
 						// inicializo teselas para el render
-						const pintarturis = [];						
+						const pintarturis = [];
 						// recupero objr
 						const objr = objrs[i + j*MAX_HILOS];
 						// hago la llamada a CRAFTS	y espero resultados (no cacheable)
-						let datos = await Crafts.getData(config.craftsConfig.resourcesTemplate, objr, 
+						const datos = await Crafts.getData(config.craftsConfig.resourcesTemplate, objr,
 							true, sesion.infoTeselas);
-						// convierto en array si es necesario
-						datos = Array.isArray(datos) ? datos : [datos];
 						// y actualizo tesela a tesela
-						for (let dato of datos) {
-							if (Datos.teselas[dato.iri].pending) {				
-								const tesela = Datos.teselas[dato.iri];
-								// actualizo según el modelo de la API en CRAFTS (revisar!)
-								if (dato.infoSpecies)
-									tesela.infoSpecies = dato.infoSpecies;
-								if (dato.province)
-									tesela.province = dato.province;
-								if (dato.canopyCoverTreesPercent)
-									tesela.canopyCoverTreesPercent = dato.canopyCoverTreesPercent;
-								if (dato.soilUse)
-									tesela.soilUse = dato.soilUse;
-								if (dato.infoSoil)
-									tesela.infoSoil = dato.infoSoil;																
-								// la geometría la resuelvo de manera especial
-								if (dato.wkt) 
-									tesela.geometry = parse(dato.wkt); // transformo a GeoJSON
-								// adicionalmente marco si la tesela es forestal
-								if (tesela.soilUse) {
-									const tesusos = Array.isArray(tesela.soilUse)?tesela.soilUse : [ tesela.soilUse ];	
-									tesela.forestal = Datos.usos[config.forestuse].expuris.filter(uuri => tesusos.includes(uuri)).length > 0;
-								}
-									
+						for (let dato of lista(datos)) {
+							const tesela = Datos.teselas[dato.iri];
+							if (tesela && tesela.pending) {
+								normalizarTesela(tesela, dato);
+								marcarTeselaForestal(tesela);
 								// quito el flag de pending
 								delete tesela.pending;
-								
 								// guardo en el objeto teselas a cachear
-								objtescachear[dato.iri] = Datos.teselas[dato.iri];
-								
+								objtescachear[dato.iri] = teselaParaCache(tesela);
 								// guardo para pintar
 								pintarturis.push(dato.iri);
 							}
@@ -988,16 +987,16 @@ async function processPatches(idtimeout, objcells, dpcpromises, sesion) {
 							sesion.infoTeselas.teselasPintadas += pintarTeselas(pintarturis);
 							sesion.progreso(true, sesion);
 						}
-					}						
+					}
 					// resuelvo la promesa
 					resolve(true);
 				} catch(err) {
 					reject(err);
 				}
-			}) );	
+			}) );
 		}
-	}	
-	
+	}
+
 	// 2) sigo con la caché (todo paralelo)
 	const curls = Object.keys(objcache);
 	if(curls.length > 0) {
@@ -1010,9 +1009,12 @@ async function processPatches(idtimeout, objcells, dpcpromises, sesion) {
 					let misteselas = await Crafts.getCacheData(curl, sesion.infoTeselas);
 					// navego por las puris de objcache[curl]
 					for (let puri of objcache[curl]) {
-						if (Datos.teselas[puri].pending) {
-							// guardo datos (ya listos)
+						if (Datos.teselas[puri].pending && misteselas[puri]) {
+							// guardo datos (ya listos), conservando las geometrías que vinieron en patchesInBox
+							const geometries = Datos.teselas[puri].geometries;
 							Datos.teselas[puri] = misteselas[puri];
+							if (geometries)
+								Datos.teselas[puri].geometries = geometries;
 							// e incluyo para pintar
 							pintarturis.push(puri);
 						}
@@ -1035,7 +1037,7 @@ async function processPatches(idtimeout, objcells, dpcpromises, sesion) {
 		// añado a las promesas
 		promesas.push(promesaCache);
 	}
-		
+
 	// 3) termino con el render de las teselas listas
 	// sólo hago el rendering si me toca (idtimeout es el mismo que sesion.idTimeoutActualizar)
 	if (sesion.infoTeselas.pintar && idtimeout == sesion.idTimeoutActualizar) {
@@ -1043,33 +1045,24 @@ async function processPatches(idtimeout, objcells, dpcpromises, sesion) {
 		sesion.infoTeselas.teselasPintadas += pintarTeselas(readyturis);
 		sesion.progreso(true, sesion);
 	}
-	
+
 	// espero a que terminen las promesas pendientes
-	//console.time(idtimeout + " - patch resources");
 	await Promise.all(promesas);
-	//console.log(idtimeout + " - patch resources #curls: " +curls.length);
-	//console.timeEnd(idtimeout + " - patch resources");
-	
+
 	// guardo en la caché objtescachear
-	//const ntc = Object.keys(objtescachear).length;
-	//console.info("Cacheado ad hoc de " + ntc + " teselas");
 	cacheandoAdhoc('misteselas', objtescachear);
 
-	// aseguro pintar todas las teselas (por si vención algún timeout)
-	if (sesion.infoTeselas.pintar && idtimeout == sesion.idTimeoutActualizar) {	
+	// aseguro pintar todas las teselas (por si venció algún timeout)
+	if (sesion.infoTeselas.pintar && idtimeout == sesion.idTimeoutActualizar) {
 		// pintado restos (por si se escapó alguna con los timeouts)
-		sesion.infoTeselas.teselasPintadas += pintarTeselas(pendturis);		
+		sesion.infoTeselas.teselasPintadas += pintarTeselas(pendturis);
 		sesion.progreso(true, sesion);
-		//console.log("#teselas únicas: " + _.uniq(allturis).length);
-		//console.log("#teselas pintadas: " + Object.keys(sesion.tesPintadas).length);
 	}
-	//console.log("#teselas pintadas: " + Object.keys(sesion.tesPintadas).length);
-	
-	
+
 	// me salgo si saltó el timeout
-	if (idtimeout != sesion.idTimeoutActualizar) 
+	if (idtimeout != sesion.idTimeoutActualizar)
 		return;
-	
+
 	// fue todo bien, resuelvo la promesa
 	return Promise.resolve();
 }
@@ -1108,15 +1101,55 @@ function getQueryCeldaParcelas(objcell) {
 	// preparo objeto consulta celda
 	const bounds = getCeldaBounds(objcell.cellX, objcell.cellY, objcell.zoom);
 	let qobj = {
-		"ifn2": objcell.ifn === "ifn2",
-		"ifn3": objcell.ifn === "ifn3",
-		"latsouth" : bounds.getSouth(),
-		"latnorth" : bounds.getNorth(),
-		"lngwest" : bounds.getWest(),
-		"lngeast" : bounds.getEast(),
+		"latSouth" : bounds.getSouth(),
+		"latNorth" : bounds.getNorth(),
+		"lngWest" : bounds.getWest(),
+		"lngEast" : bounds.getEast(),
 		"limit" : 10000
 	};
+	// sólo el inventario de la celda (parámetros ifn2, ifn3 e ifn4)
+	qobj[objcell.ifn] = true;
 	return qobj;
+}
+// guardo los datos de una fila de plotsInBox en la parcela
+function procesarFilaParcela(row, ifn, puris) {
+	const puri = val(row, 'plot');
+	if (!puri || row.plot.type !== "uri")
+		return;
+	// inicializo parcela si no existe
+	if (!Datos.parcelas[puri])
+		Datos.parcelas[puri] = { 'iri': puri };
+	const parcela = Datos.parcelas[puri];
+	if (!parcela.lat) {
+		// cubre también el caso en que existe la parcela, pero falta esta info básica
+		// (si se extrayeron los datos de los árboles desde otra parcela anterior o siguiente)
+		parcela.lat = Number(val(row, 'lat'));
+		parcela.lng = Number(val(row, 'lng'));
+		parcela.ifn = ifn;
+		parcela.prov = val(row, 'province');
+		parcela.nt = {};
+		parcela.ba = {};
+		parcela.vwb = {};
+		parcela.vwob = {};
+		// parcelas de los otros inventarios (plotifn2, plotifn3, plotifn4)
+		for (const ifnev of config.ifnVersions) {
+			const otra = val(row, 'plotIfn' + numIfn(ifnev));
+			if (ifnev !== ifn && otra)
+				parcela['plot' + ifnev] = otra;
+		}
+		if (val(row, 'dataCapture'))
+			parcela.dataCapture = val(row, 'dataCapture');
+	}
+	// existencias por hectárea de la especie de la fila (si existe)
+	const species = val(row, 'species');
+	if (species) {
+		parcela.nt[species] = Number(val(row, 'numberTreesPerHa'));
+		parcela.ba[species] = Number(val(row, 'basalAreaM2PerHa'));
+		parcela.vwb[species] = Number(val(row, 'volumeWithBarkM3PerHa'));
+		parcela.vwob[species] = Number(val(row, 'volumeWithoutBarkM3PerHa'));
+	}
+	// guardo la uri de la parcela
+	puris[puri] = true; // si puri estuviera repetida se sobre-escribiría
 }
 // rehago "discoverPlotsInCell" como en Descarga IFN (más eficiente)
 async function discoverPlotsInCell(objcell, sesion) {
@@ -1204,57 +1237,18 @@ async function discoverPlotsInCell(objcell, sesion) {
 				//console.log(objcell.et + " - obteniendo lista de parcelas..."); // TODO			
 				let indpag = 0;
 				let maspags = false;
-				// defino los nombres de variables según la versión del inventario
-				const pvar = "plot" + objcell.ifn;
-				const potrovar = config.ifnVersions[0] === objcell.ifn? "plot" + config.ifnVersions[1] : "plot" + config.ifnVersions[0];
 				do {
 					// ajuste offset
 					qobj.offset = indpag * qobj.limit;
-		
+
 					// hago la llamada a CRAFTS	y espero resultados (cacheable)
 					const datos = await Crafts.getData(config.craftsConfig.queryPlotsinbox, qobj,
 						false, sesion.infoParcelas);
-				
+
 					// proceso los resultados (válido incluso con 0 resultados)
-					for (let row of datos.results.bindings) {
-						// continue only if not blank nodes
-						if (row[pvar].type === "uri") {
-							const puri = row[pvar].value;
-							// inicializo parcela si no existe
-							if (!Datos.parcelas[puri])
-								Datos.parcelas[puri] = { 'iri': puri };
-							if (!Datos.parcelas[puri].lat) {
-								// cubre también el caso en que existe la parcela, pero falta esta info básica
-								// (si se extrayeron los datos de los árboles desde otra parcela anterior o siguiente)
-								Datos.parcelas[puri].lat = Number(row.lat.value),
-								Datos.parcelas[puri].lng = Number(row.lng.value);
-								Datos.parcelas[puri].ifn = objcell.ifn;
-								Datos.parcelas[puri].prov = row.prov.value;
-								Datos.parcelas[puri].nt = {};
-								Datos.parcelas[puri].ba = {};
-								Datos.parcelas[puri].vwb = {};
-								Datos.parcelas[puri].vwob = {};
-								if (row[potrovar])
-									Datos.parcelas[puri][potrovar] = row[potrovar].value;
-								if (row.dataCapture)
-									Datos.parcelas[puri].dataCapture = row.dataCapture.value;		
-							}							
-							// guardo la cuenta de especies de la fila (si existe)
-							if (row.species) {
-								const species = row.species.value;
-								const nt = Number(row.nt.value);
-								Datos.parcelas[puri].nt[species] = nt;
-								const ba = Number(row.ba.value);
-								Datos.parcelas[puri].ba[species] = ba;
-								// (el VCC y el VSC del IFN2 ya están corregidos en semanticforest)
-								Datos.parcelas[puri].vwb[species] = Number(row.vwb.value);
-								Datos.parcelas[puri].vwob[species] = Number(row.vwob.value);
-							}
-							// guardo la uri de la parcela
-							puris[puri] = true; // si puri estuviera repetida se sobre-escribiría							
-						}
-					}
-	
+					for (let row of datos.results.bindings)
+						procesarFilaParcela(row, objcell.ifn, puris);
+
 					// detecto si hay más páginas
 					maspags = !(datos.results.bindings.length < qobj.limit);
 					// incremento el índice
@@ -1288,6 +1282,31 @@ async function discoverPlotsInCell(objcell, sesion) {
 		return Promise.resolve();
 	else // en modo árbol hay que recuperarlos
 		await processTrees(objcell.idtimeout, Datos.celdasParcelas[objcell.et], objcell.ifn, sesion);
+}
+
+// pie a partir de una fila de treesInPlots
+function filaArbol(row) {
+	const tree = {
+		'iri': val(row, 'tree'),
+		'plot': val(row, 'plot'),
+		'lat': Number(val(row, 'lat')),
+		'lng': Number(val(row, 'lng')),
+		'dbh1mm': Number(val(row, 'dbh1Mm')),
+		'dbh2mm': Number(val(row, 'dbh2Mm')),
+		'heightM': Number(val(row, 'heightM'))
+	};
+	if (val(row, 'species'))
+		tree.species = val(row, 'species');
+	if (val(row, 'dataCapture'))
+		tree.dataCapture = val(row, 'dataCapture');
+	// pies de los otros inventarios (treeifn2, treeifn3, treeifn4)
+	// TODO: en casos MUY RAROS podría haber varios, así sólo guarda uno (https://github.com/SemanticForest/ifn2/issues/12)
+	for (const ifnev of config.ifnVersions) {
+		const otro = val(row, 'treeIfn' + numIfn(ifnev));
+		if (otro)
+			tree['tree' + ifnev] = otro;
+	}
+	return tree;
 }
 
 async function processTrees(idtimeout, allpuris, ifn, sesion) {	
@@ -1331,7 +1350,7 @@ async function processTrees(idtimeout, allpuris, ifn, sesion) {
 			}, { readypuris: [], pendpuris: [] });
 		
 			// consulto en la caché por si tuviera alguna parcela
-			const [objcache, pendingpuris] = getCachedObjectMapping('treesinplots', pendpuris);
+			const [objcache, pendingpuris] = getCachedObjectMapping('treesInPlots', pendpuris);
 			const cachepuris = Object.values(objcache).flat();
 		
 			///////////////////////
@@ -1358,14 +1377,14 @@ async function processTrees(idtimeout, allpuris, ifn, sesion) {
 					
 								// inicializo objeto de la petición a CRAFTS
 								let objr = {
-									piris: pendingpuris.slice(lote*(i + j*MAX_HILOS), lote*(1 + i + j*MAX_HILOS)),
-									ifn: ifnev
+									plots: pendingpuris.slice(lote*(i + j*MAX_HILOS), lote*(1 + i + j*MAX_HILOS))
 								};
+								objr[ifnev] = true;
 								// hago la llamada a CRAFTS	y espero resultados (cacheable)
 								const datos = await Crafts.getData(config.craftsConfig.queryTreesinplots, objr,
 									false, sesion.infoParcelas);							
 								// inicializo el array de árboles por parcela (ya que ha habido respuesta buena)
-								for (let puri of objr.piris) {
+								for (let puri of objr.plots) {
 									// si no existiera, inicializo la parcela
 									if (!Datos.parcelas[puri])
 										Datos.parcelas[puri] = { iri : puri };
@@ -1374,24 +1393,7 @@ async function processTrees(idtimeout, allpuris, ifn, sesion) {
 								}
 								// extraigo los resultados
 								for (let row of datos.results.bindings) {
-									// preparo los datos del árbol
-									let tree = {
-										'iri': row.tree.value,
-										'plot': row.plot.value,
-										'lat': Number(row.lat.value),
-										'lng': Number(row.lng.value),
-										"dbh1mm": Number(row.dbh1mm.value),
-										"dbh2mm": Number(row.dbh2mm.value),
-										"heightM": Number(row.heightM.value)
-									};
-									if (row.species)
-										tree.species = row.species.value;
-									if (row.dataCapture)
-										tree.dataCapture = row.dataCapture.value;
-									if (row.treeprev) // TODO: en casos MUY RAROS podría haber varios, así sólo guarda uno (https://github.com/SemanticForest/ifn2/issues/12)
-										tree["tree"+config.ifnVersions[ind-1]] = row.treeprev.value;
-									if (row.treenext) // TODO: en casos MUY RAROS podría haber varios, así sólo guarda uno (https://github.com/SemanticForest/ifn2/issues/12)
-										tree["tree"+config.ifnVersions[ind+1]] = row.treenext.value;
+									const tree = filaArbol(row);
 									// guardo
 									if (!Datos.arboles[tree.iri])
 										Datos.arboles[tree.iri] = tree;
@@ -1430,22 +1432,7 @@ async function processTrees(idtimeout, allpuris, ifn, sesion) {
 							}
 							// extraigo los resultados
 							for (let row of datos.results.bindings) {
-								// obtengo datos
-								let tree = {
-									'iri': row.tree.value,
-									'plot': row.plot.value,
-									'lat': Number(row.lat.value),
-									'lng': Number(row.lng.value),
-									"dbh1mm": Number(row.dbh1mm.value),
-									"dbh2mm": Number(row.dbh2mm.value),
-									"heightM": Number(row.heightM.value)
-								};
-								if (row.species)
-									tree.species = row.species.value;
-								if (row.treeprev) // TODO: en casos MUY RAROS podría haber varios, así sólo guarda uno (https://github.com/SemanticForest/ifn2/issues/12)
-									tree["tree"+config.ifnVersions[ind-1]] = row.treeprev.value;
-								if (row.treenext) // TODO: en casos MUY RAROS podría haber varios, así sólo guarda uno (https://github.com/SemanticForest/ifn2/issues/12)
-									tree["tree"+config.ifnVersions[ind+1]] = row.treenext.value;
+								const tree = filaArbol(row);
 								// sólo guardo si es una de las parcelas del lote
 								if (lotepuris.includes(tree.plot)) {
 									if (!Datos.arboles[tree.iri])
@@ -1494,8 +1481,23 @@ async function processTrees(idtimeout, allpuris, ifn, sesion) {
 
 async function getPlotinfo(piri, ifn, logUrls) {
 	if (!Datos.parcinfos[piri]) {
-		const objr = { id: "PlotInfo" + ifn, iri: piri };	
-		Datos.parcinfos[piri] = await Crafts.getData(config.craftsConfig.resourceTemplate, objr);
+		const objr = { id: "PlotInfoIfn" + numIfn(ifn), iri: piri };	
+		let pinfo = await Crafts.getData(config.craftsConfig.resourceTemplate, objr);
+		if (Array.isArray(pinfo))
+			pinfo = pinfo[0] || {};
+		// nombre del municipio (el IFN4 lo trae; en el IFN2 y el IFN3, del elemento Municipality)
+		if (pinfo.municipality && !pinfo.municipalityName) {
+			try {
+				let mun = await Crafts.getData(config.craftsConfig.resourceTemplate, { id: "Municipality", iri: pinfo.municipality });
+				mun = Array.isArray(mun)? mun[0] : mun;
+				if (mun && mun.name)
+					pinfo.municipalityName = mun.name;
+			} catch(err) {
+				console.warn("Sin nombre del municipio " + pinfo.municipality, err);
+			}
+		}
+		normalizarFichaParcela(pinfo);
+		Datos.parcinfos[piri] = pinfo;
 		if (logUrls)
 			logUrls.red++;
 		return;
@@ -1504,5 +1506,5 @@ async function getPlotinfo(piri, ifn, logUrls) {
 		logUrls.cache++;
 }
 
-export { getUsesInfo, getTaxonsInfo, getProvincesInfo, discoverPatchesInCell, processPatches, 
+export { getUsesInfo, getCodesInfo, getTaxonsInfo, getProvincesInfo, discoverPatchesInCell, processPatches, 
 	discoverPlotsInCell, getPlotinfo };

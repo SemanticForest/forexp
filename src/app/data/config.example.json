@@ -1,6 +1,6 @@
 {
 	"version": "2.2",
-	"versionCode": 5,
+	"versionCode": 8,
 	"geoConfigs": {
 		"voyager": {
 			"wms":	false,
@@ -107,15 +107,13 @@
 	"craftsConfig": {
 		"api": '<URL de la API de CRAFTS para Forest Explorer>',
 		"auth": 'Bearer <token de la API de CRAFTS>',
-		"queryNopars": '/query?id={{{queryName}}}',		
+		"queryNopars": '/query?id={{{queryName}}}',
 		"querySubclasses": '/query?id=subclasses&ancestor={{{ancestor}}}',
-		"queryCountTreesPerTaxon": '/query?id=countTreesPerTaxon&ifn={{{ifn}}}',
-		"queryCountTreesPerTaxonProv": '/query?id=countTreesPerTaxonProv&ifn={{{ifn}}}',
-		"queryCountPlotsPerAllTaxonsProv": '/query?id=countPlotsPerAllTaxonsProv{{#ifn2}}&ifn2=true{{/ifn2}}{{#ifn3}}&ifn3=true{{/ifn3}}',		
-		"queryPatchesinbox": '/query?id=patchesinbox{{#layer}}&layer={{{layer}}}{{/layer}}{{#soiluse}}&soiluse={{{soiluse}}}{{/soiluse}}{{#lngwest}}&lngwest={{{lngwest}}}{{/lngwest}}{{#lngeast}}&lngeast={{{lngeast}}}{{/lngeast}}{{#latnorth}}&latnorth={{{latnorth}}}{{/latnorth}}{{#latsouth}}&latsouth={{{latsouth}}}{{/latsouth}}{{#areamin}}&areamin={{{areamin}}}{{/areamin}}{{#limit}}&limit={{{limit}}}{{/limit}}{{#offset}}&offset={{{offset}}}{{/offset}}',		
-		"queryPlotsinbox": '/query?id=plotsinbox{{#ifn2}}&ifn2=true{{/ifn2}}{{#ifn3}}&ifn3=true{{/ifn3}}{{#lngwest}}&lngwest={{{lngwest}}}{{/lngwest}}{{#lngeast}}&lngeast={{{lngeast}}}{{/lngeast}}{{#latnorth}}&latnorth={{{latnorth}}}{{/latnorth}}{{#latsouth}}&latsouth={{{latsouth}}}{{/latsouth}}{{#limit}}&limit={{{limit}}}{{/limit}}{{#offset}}&offset={{{offset}}}{{/offset}}',
-		"queryCountspeciesplots": '/query?id=countspeciesplots&ifn={{{ifn}}}{{#piris}}&piris={{{.}}}{{/piris}}',
-		"queryTreesinplots": '/query?id=treesinplots&ifn={{{ifn}}}{{#piris}}&piris={{{.}}}{{/piris}}',
+		"queryCountPlotsPerTaxonProv": '/query?id=countPlotsPerTaxonProv{{#ifn2}}&ifn2=true{{/ifn2}}{{#ifn3}}&ifn3=true{{/ifn3}}{{#ifn4}}&ifn4=true{{/ifn4}}',
+		"queryProvinceGeometries": '/query?id=provinceGeometries&level={{{level}}}',
+		"queryPatchesinbox": '/query?id={{{query}}}&layer={{{layer}}}&lngWest={{{lngWest}}}&lngEast={{{lngEast}}}&latSouth={{{latSouth}}}&latNorth={{{latNorth}}}{{#minAreaHa}}&minAreaHa={{{minAreaHa}}}{{/minAreaHa}}{{#minAreaM2}}&minAreaM2={{{minAreaM2}}}{{/minAreaM2}}&limit={{{limit}}}&offset={{{offset}}}',
+		"queryPlotsinbox": '/query?id=plotsInBox{{#ifn2}}&ifn2=true{{/ifn2}}{{#ifn3}}&ifn3=true{{/ifn3}}{{#ifn4}}&ifn4=true{{/ifn4}}&lngWest={{{lngWest}}}&lngEast={{{lngEast}}}&latSouth={{{latSouth}}}&latNorth={{{latNorth}}}&limit={{{limit}}}&offset={{{offset}}}',
+		"queryTreesinplots": '/query?id=treesInPlots{{#ifn2}}&ifn2=true{{/ifn2}}{{#ifn3}}&ifn3=true{{/ifn3}}{{#ifn4}}&ifn4=true{{/ifn4}}{{#plots}}&plots={{{.}}}{{/plots}}',
 		"resourceTemplate": '/resource?id={{{id}}}&iri={{{iri}}}',
 		"resourcesTemplate": '/resources?id={{{id}}}{{#iris}}&iris={{{.}}}{{/iris}}{{#ns}}&ns={{{ns}}}{{/ns}}{{#nspref}}&nspref={{{nspref}}}{{/nspref}}'
 	},
@@ -130,8 +128,8 @@
 			"iris": 'i'
 		},
 		{ 
-			"pref": '/query?id=treesinplots',
-			"iris": 'piris'
+			"pref": '/query?id=treesInPlots',
+			"iris": 'plots'
 		}
 	],
 	
@@ -154,31 +152,72 @@
 		"txifn2": 'https://datos.iepnb.es/kos/sector-publico/medio-ambiente/ifn2/taxon/',
 		"txifn3": 'https://datos.iepnb.es/kos/sector-publico/medio-ambiente/ifn3/taxon/',
 		"pmfe": 'https://datos.iepnb.es/recurso/sector-publico/medio-ambiente/mfe50/patch/',
-		"pcos": 'http://crossforest.eu/cos/data/patch/'
+		"pcos": 'http://crossforest.eu/cos/data/patch/',
+		"pifn4": 'https://datos.iepnb.es/recurso/sector-publico/medio-ambiente/ifn4/plot/',
+		"tifn4": 'https://datos.iepnb.es/recurso/sector-publico/medio-ambiente/ifn4/tree/',
+		"txifn4": 'https://datos.iepnb.es/kos/sector-publico/medio-ambiente/ifn4/taxon/',
+		"pmfe25": 'https://datos.iepnb.es/recurso/sector-publico/medio-ambiente/mfe25/patch/',
+		"pmca": 'https://datos.iepnb.es/recurso/sector-publico/medio-ambiente/mca/patch/'
 	},
 
-	"mapLayers": [
-		{ 
-			"layer": 'http://crossforest.eu/ilu/data/layer/s5s5',
-			"zmin": 4,
-			"zmax": 10,
-			"areamin": true
+	"ifnMaps": {
+		"ifn2": 'mfe50',
+		"ifn3": 'mfe50',
+		"ifn4": 'mfe50'
+	},
+	"mapaPortugal": 'cos',
+	"mapas": {
+		"mfe50": {
+			"query": 'patchesInBoxMfe50',
+			"element": 'PatchInfoMfe50',
+			"prefix": 'https://datos.iepnb.es/recurso/sector-publico/medio-ambiente/mfe50/patch/',
+			"taxa": 'ifn3',
+			"layers": [
+				{ "layer": 2, "zmin": 4, "zmax": 10, "areamin": true },
+				{ "layer": 1, "zmin": 11, "zmax": 14, "areamin": false },
+				{ "layer": 0, "zmin": 15, "zmax": 25, "areamin": false }
+			]
 		},
-		{ 
-			"layer": 'http://crossforest.eu/ilu/data/layer/s5',
-			"zmin": 11,
-			"zmax": 14,
-			"areamin": false
+		"mfe25": {
+			"query": 'patchesInBoxMfe25',
+			"element": 'PatchInfoMfe25',
+			"prefix": 'https://datos.iepnb.es/recurso/sector-publico/medio-ambiente/mfe25/patch/',
+			"taxa": 'ifn4',
+			"layers": [
+				{ "layer": 3, "zmin": 4, "zmax": 9, "areamin": true },
+				{ "layer": 2, "zmin": 10, "zmax": 10, "areamin": false },
+				{ "layer": 1, "zmin": 11, "zmax": 14, "areamin": false },
+				{ "layer": 0, "zmin": 15, "zmax": 25, "areamin": false }
+			]
 		},
-		{ 
-			"layer": 'http://crossforest.eu/ilu/data/layer/original',
-			"zmin": 15,
-			"zmax": 25,
-			"areamin": false
-		}		
-	],
-	
-	
+		"mca": {
+			"query": 'patchesInBoxMca',
+			"element": 'PatchInfoMca',
+			"prefix": 'https://datos.iepnb.es/recurso/sector-publico/medio-ambiente/mca/patch/',
+			"taxa": 'ifn2',
+			"layers": [
+				{ "layer": 2, "zmin": 4, "zmax": 10, "areamin": true },
+				{ "layer": 1, "zmin": 11, "zmax": 14, "areamin": false },
+				{ "layer": 0, "zmin": 15, "zmax": 25, "areamin": false }
+			]
+		},
+		"cos": {
+			"query": 'patchesInBoxCos',
+			"element": 'PatchInfoCos',
+			"prefix": 'http://crossforest.eu/cos/data/patch/cos2018-',
+			"taxa": 'ifn3',
+			"zona": [ [42.2, -9.6], [36.9, -6.15] ],
+			"layers": [
+				{ "layer": 3, "zmin": 4, "zmax": 9, "areamin": true },
+				{ "layer": 2, "zmin": 10, "zmax": 10, "areamin": false },
+				{ "layer": 1, "zmin": 11, "zmax": 14, "areamin": false },
+				{ "layer": 0, "zmin": 15, "zmax": 25, "areamin": false }
+			]
+		}
+	},
+	"provinceGeometryLevel": 1,
+
+
 	"maxValuesPlot": {
 		"nt": 2000,
 		"ba": 50,
@@ -193,6 +232,7 @@
 	"impruse": 'http://crossforest.eu/ilu/ontology/ArtificialLand',
 	"wetlanduse": 'http://crossforest.eu/ilu/ontology/WetLand',
 	"treelessuse": 'http://crossforest.eu/ilu/ontology/TreelessLand',
+	"grassuse": 'http://crossforest.eu/ilu/ontology/GrassLand',
 
 	"txPlantae": 'https://datos.iepnb.es/kos/sector-publico/medio-ambiente/ifnTop/taxon/Plantae',
 	"taxonesTop": [
@@ -260,7 +300,8 @@
 		['#F3E5F5', '#E1BEE7', '#CE93D8', '#BA68C8', '#AB47BC', '#9C27B0', '#8E24AA', '#7B1FA2', '#6A1B9A', '#4A148C'],
 		['#E8EAF6', '#C5CAE9', '#9FA8DA', '#7986CB', '#5C6BC0', '#3F51B5', '#3949AB', '#303F9F', '#283593', '#1A237E'],
 		['#E0F7FA', '#B2EBF2', '#80DEEA', '#4DD0E1', '#26C6DA', '#00BCD4', '#00ACC1', '#0097A7', '#00838F', '#006064'],
-		['#EFEBE9', '#D7CCC8', '#BCAAA4', '#A1887F', '#8D6E63', '#795548', '#6D4C41', '#5D4037', '#4E342E', '#3E2723']
+		['#EFEBE9', '#D7CCC8', '#BCAAA4', '#A1887F', '#8D6E63', '#795548', '#6D4C41', '#5D4037', '#4E342E', '#3E2723'],
+		['#F9FBE7', '#F0F4C3', '#E6EE9C', '#DCE775', '#D4E157', '#CDDC39', '#C0CA33', '#AFB42B', '#9E9D24', '#827717']
 	],
 	"coloutext": '#90A4AE',
 	"coloutint": '#90A4AE',
@@ -270,6 +311,7 @@
 	"coltesimpind": 2,
 	"colteshumind": 4,
 	"coltesaguind": 4,
+	"coltespasind": 10,
 	"colcircplotind": 1,
 	"colindefind": 1,
 	"coltxinds": [5, 6, 7, 8, 9],
