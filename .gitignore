@@ -9,8 +9,7 @@
 # fuera tgz
 *.tgz
 
-# fuera package-lock.json, yarn.lock y calculosCeldasTeselas.txt
-package-lock.json
+# fuera yarn.lock y calculosCeldasTeselas.txt
 yarn.lock
 calculosCeldasTeselas.txt
 
