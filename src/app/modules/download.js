@@ -11,8 +11,8 @@ import { point, booleanPointInPolygon, booleanIntersects } from '@turf/turf';
 const ExcelJS = require('exceljs');
 const JSZip = require("jszip");
 
-import { Sesion, Datos, Layers } from '../main.js';
-import { getMapaActivo, getCapaMapa } from './forestexp.js';
+import { Sesion, Datos, Layers, Crafts } from '../main.js';
+import { getMapaActivo, getCapaMapa, val } from './forestexp.js';
 import { discoverPatchesInCell, processPatches, discoverPlotsInCell } from './dataManager.js';
 import { featprovs } from './provinces.js';
 import { getGrid } from './grid.js';
@@ -128,6 +128,8 @@ function prepararDescarga() {
 			objdescarga.ifns.push("ifn2");
 		if (document.getElementById('checkIFN3') && document.getElementById('checkIFN3').checked)
 			objdescarga.ifns.push("ifn3");
+		if (document.getElementById('checkIFN4') && document.getElementById('checkIFN4').checked)
+			objdescarga.ifns.push("ifn4");
 		// miro qué cosas quiere descargar
 		objdescarga.descargar = {
 			plots: document.getElementById('checkPlots')? document.getElementById('checkPlots').checked : false,
@@ -311,17 +313,14 @@ async function descargarDatos(objd) {
 			//delete parcela.properties.iri;
 			if (Datos.parcelas[piri].prov && Datos.provs[Datos.parcelas[piri].prov])
 				props.province = getLiteral(Datos.provs[Datos.parcelas[piri].prov].label);		
-			if (Datos.parcelas[piri].plotifn2) {
-				const piri2 = Array.isArray(Datos.parcelas[piri].plotifn2)?
-					Datos.parcelas[piri].plotifn2[0] : Datos.parcelas[piri].plotifn2;			
-				props.plotifn2Id = uriToLiteral(piri2, "plot-");
-				props.plotifn2Iri = piri2;
-			}
-			if (Datos.parcelas[piri].plotifn3) {	
-				const piri3 = Array.isArray(Datos.parcelas[piri].plotifn3)?
-					Datos.parcelas[piri].plotifn3[0] : Datos.parcelas[piri].plotifn3;
-				props.plotifn3Id = uriToLiteral(piri3, "plot-");
-				props.plotifn3Iri = piri3;
+			// parcelas de los otros inventarios (dic-26: también del IFN4)
+			for (const ifnev of config.ifnVersions) {
+				const otra = Datos.parcelas[piri]['plot' + ifnev];
+				if (otra) {
+					const piriev = Array.isArray(otra)? otra[0] : otra;
+					props['plot' + ifnev + 'Id'] = uriToLiteral(piriev, "plot-");
+					props['plot' + ifnev + 'Iri'] = piriev;
+				}
 			}
 			if (Datos.parcelas[piri].dataCapture)
 				props.dataCapture = getDate(Datos.parcelas[piri].dataCapture);
@@ -376,7 +375,7 @@ async function descargarDatos(objd) {
 				// CSV header
 				//let header = [ "iri", "ifn", "province", "latWGS84", "lngWGS84", "dataCapture", "plotifn2", "plotifn3"];
 				let header = [ "plotId", "ifn", "province", "latWGS84", "lngWGS84", "dataCapture", 
-					"plotifn2Id", "plotifn3Id", "plotIri", "plotifn2Iri", "plotifn3Iri"];
+					"plotifn2Id", "plotifn3Id", "plotifn4Id", "plotIri", "plotifn2Iri", "plotifn3Iri", "plotifn4Iri"];
 				// Generate the CSV rows
 				let rows = parcelas.map(feature => {
 					return header.map(key => {
@@ -475,6 +474,11 @@ async function descargarDatos(objd) {
 		document.getElementById('downloadingPlots').classList.add("d-none");
 	}
 	
+	// pies del IFN4 de los pies del IFN2 y el IFN3 (dic-26): treesInPlots del IFN2 y el IFN3 sale de semanticforest, que no
+	// conoce el IFN4, así que se piden aparte (consulta treeLinksIfn4)
+	if (objd.descargar.trees && config.ifnVersions.includes('ifn4'))
+		await cargarPiesIfn4(piris);
+
 	// procesamiento árboles
 	if (objd.descargar.trees) {	
 		// preparación datos descarga
@@ -515,37 +519,14 @@ async function descargarDatos(objd) {
 				apr.heightM = tree.heightM;				
 				if (Datos.parcelas[piri].dataCapture)
 					apr.dataCapture = getDate(Datos.parcelas[piri].dataCapture);
-				if (tree.treeifn2) {
-					if (Array.isArray(tree.treeifn2)) {
-						apr.treeifn2Id = [];
-						for (const tiri of tree.treeifn2) {
-							//const tirid = uriToLiteral(uriToLiteral(tiri, "deadTree-"), "tree-");
-							const tirid = uriToLiteral(tiri, "tree-");
-							apr.treeifn2Id.push(tirid);
-						}
+				// pies de los otros inventarios (dic-26: también del IFN4)
+				for (const ifnev of config.ifnVersions) {
+					const otro = tree['tree' + ifnev];
+					if (otro) {
+						apr['tree' + ifnev + 'Id'] = Array.isArray(otro)? otro.map(tiri => uriToLiteral(tiri, "tree-"))
+							: uriToLiteral(otro, "tree-");
+						apr['tree' + ifnev + 'Iri'] = otro;
 					}
-					else {
-						//const tirid = uriToLiteral(uriToLiteral(tree.treeifn2, "deadTree-"), "tree-");
-						const tirid = uriToLiteral(tree.treeifn2, "tree-");
-						apr.treeifn2Id = tirid;
-					}
-					apr.treeifn2Iri = tree.treeifn2;
-				}
-				if (tree.treeifn3) {
-					if (Array.isArray(tree.treeifn3)) {
-						apr.treeifn3Id = [];
-						for (const tiri of tree.treeifn3) {
-							//const tirid = uriToLiteral(uriToLiteral(tiri, "deadTree-"), "tree-");
-							const tirid = uriToLiteral(tiri, "tree-");
-							apr.treeifn3Id.push(tirid);
-						}
-					}
-					else {
-						//const tirid = uriToLiteral(uriToLiteral(tree.treeifn3, "deadTree-"), "tree-");
-						const tirid = uriToLiteral(tree.treeifn3, "tree-");
-						apr.treeifn3Id = tirid;
-					}
-					apr.treeifn3Iri = tree.treeifn3;
 				}
 			}
 		}		
@@ -569,8 +550,8 @@ async function descargarDatos(objd) {
 				//let header = [ "iri", "ifn", "plot", "province", "latWGS84", "lngWGS84", "dbh1mm", "dbh2mm", 
 				//	"heightM", "species", "scientificName", "dataCapture", "treeifn2", "treeifn3"];
 				let header = [ "treeId", "ifn", "plotId", "province", "latWGS84", "lngWGS84", "dbh1mm", "dbh2mm", 
-					"heightM", "speciesId", "scientificName", "dataCapture", "treeifn2Id", "treeifn3Id",
-					"treeIri", "plotIri", "speciesIri", "treeifn2Iri", "treeifn3Iri" ];
+					"heightM", "speciesId", "scientificName", "dataCapture", "treeifn2Id", "treeifn3Id", "treeifn4Id",
+					"treeIri", "plotIri", "speciesIri", "treeifn2Iri", "treeifn3Iri", "treeifn4Iri" ];
 				// Generate the CSV rows
 				let rows = Object.values(arboles).map(feature => {
 					return header.map(key => {
@@ -980,7 +961,7 @@ async function descargarDatos(objd) {
 				// fichero de infoSpecies
 				nfich = getLiteral(dict.infopatchesFile);
 				// CSV header
-				header = [ "patchId", "speciesId", "scientificName", "percOccupation", "patchIri" ];
+				header = [ "patchId", "speciesId", "scientificName", "percOccupation", "patchIri", "speciesIri" ];
 				// Generate the CSV rows
 				const filTeselas = teselas.filter((tes) => tes.properties.infoSpecies);
 				rows = filTeselas.flatMap(feature => {
@@ -1137,6 +1118,36 @@ function pintarBarraProgresoDescarga(mostrar, sesion) {
 	} 
 	else // escondo la barra
 		mibarradiv.classList.add('d-none');
+}
+
+
+// pies del IFN4 (treeifn4) de los pies de las parcelas del IFN2 y el IFN3 que tienen parcela del IFN4 (dic-26); se piden en lotes
+// de 60 parcelas, con 4 peticiones a la vez, y cada parcela una sola vez por sesión (piesIfn4). Si falla, la descarga sigue sin ellos
+async function cargarPiesIfn4(piris) {
+	const pend = piris.filter(piri => {
+		const p = Datos.parcelas[piri];
+		return p && p.ifn !== 'ifn4' && p.plotifn4 && !p.piesIfn4 && p.arbs && p.arbs.length > 0;
+	});
+	const lote = 60, hilos = 4;
+	const lotes = [];
+	for (let i = 0; i < pend.length; i += lote)
+		lotes.push(pend.slice(i, i + lote));
+	try {
+		for (let i = 0; i < lotes.length; i += hilos) {
+			await Promise.all(lotes.slice(i, i + hilos).map(async plots => {
+				const datos = await Crafts.getData(config.craftsConfig.queryTreeLinks, { plots: plots }, false);
+				for (const row of datos.results.bindings) {
+					const arbol = Datos.arboles[val(row, 'tree')];
+					if (arbol)
+						arbol.treeifn4 = val(row, 'treeIfn4');
+				}
+				for (const piri of plots)
+					Datos.parcelas[piri].piesIfn4 = true;
+			}));
+		}
+	} catch(err) {
+		console.warn('No se pudieron obtener los pies del IFN4 de los pies del IFN2 y el IFN3: ' + err);
+	}
 }
 
 export { prepararDescarga };

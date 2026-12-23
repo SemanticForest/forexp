@@ -2,13 +2,13 @@ import config from '../data/config.json';
 import dict from '../data/dictionary.json';
 import { alertQuestionnaireTemplate } from '../data/htmlTemplates.js';
 
-import L from 'leaflet';
+import { LeafletMap, WMSTileLayer, TileLayer, ScaleControl, ZoomControl, Rectangle, Canvas } from 'leaflet';
 import bootstrap from "bootstrap/dist/js/bootstrap.bundle.min.js";
 
 import { Sesion, Datos, Layers, obtenerURL } from '../main.js';
 import { getLiteral} from './util.js';
 import { getGrid, getGridBounds } from './grid.js';
-import { discoverPatchesInCell, processPatches, discoverPlotsInCell } from './dataManager.js';
+import { discoverPatchesInCell, processPatches, discoverPlotsInCell, teselaVisibleEnZoom } from './dataManager.js';
 import { pintarProvincias, quitarProvincias } from './provinces.js';
 import { pintarTeselas, quitarTeselas, popupTesela } from './patches.js';
 import { pintarParcelas, quitarParcelas, popupParcela, ajustarColorParcelas } from './plots.js';
@@ -29,22 +29,31 @@ function inicializarMapa() {
 	// alternativas de mapas
 	// https://leaflet-extras.github.io/leaflet-providers/preview/
 
-	// meto tap: false, que parece es una fuente de problemas
-	// nov-23: pongo preferCanvas: true que mejora mucho el borrado (y el resto parece que sigue bien), también pongo doubleClickZoom: false
+	// meto tapHold: false, que parece es una fuente de problemas
+	// nov-23: pongo renderer: new Canvas() que mejora mucho el borrado (y el resto parece que sigue bien), también pongo doubleClickZoom: false
 	// dec-23: incluyo scrollWheelZoom: 'center' para reducir saltos raros con el zoom en el ratón de Apple
 	// feb-25: desactivo lo del scrollWheelZoom, parece que no tiene demasiado impacto con el ratón de Apple como creía
-	Mimapa = L.map('mimapa', {maxBounds: config.geoMaxBounds, maxBoundsViscosity: config.geoMaxBoundsViscosity, zoomControl: false, tap: false, 
+	Mimapa = new LeafletMap('mimapa', {maxBounds: config.geoMaxBounds, maxBoundsViscosity: config.geoMaxBoundsViscosity, zoomControl: false, tapHold: false, 
 		doubleClickZoom: false, //scrollWheelZoom: 'center', 
-		wheelDebounceTime: 100, preferCanvas: true} )
+		wheelDebounceTime: 100, renderer: new Canvas()} )
 		.setView([Sesion.estado.loc.lat, Sesion.estado.loc.lng], Sesion.estado.loc.z);
+	// dic-26: medida del redibujado de Leaflet en cada zoom (reproyección y pintado del canvas), que no entra en «Actualización»
+	let t0Zoom = null;
+	Mimapa.on('zoomstart', () => { t0Zoom = performance.now(); });
+	Mimapa.on('zoomend', () => {
+		if (t0Zoom == null) return;
+		const t0 = t0Zoom; t0Zoom = null;
+		requestAnimationFrame(() => requestAnimationFrame(() =>
+			console.info(`Zoom Leaflet (z${Mimapa.getZoom()}, ${Object.keys(Sesion.tesPintadas).length} teselas pintadas): ${Math.round(performance.now() - t0)} ms`)));
+	});
 	// cargo el tile layer que corresponda tras cargar la URL
 	const gc = obtenerConfigMapaBase();
-	Mitilelayer = gc.wms? L.tileLayer.wms(gc.url, gc.options).addTo(Mimapa) : L.tileLayer(gc.url, gc.options).addTo(Mimapa);
+	Mitilelayer = gc.wms? new WMSTileLayer(gc.url, gc.options).addTo(Mimapa) : new TileLayer(gc.url, gc.options).addTo(Mimapa);
 	
 	// REPOSICIONO CONTROLES DE ZOOM Y MUESTRO ESCALA DEL MAPA
-	L.control.scale( {imperial: false, position: 'bottomright'} ).addTo(Mimapa); // sin la escala imperial
-	if (!L.Browser.mobile) { // sólo botones de zoom para dispositivos no móviles
-		L.control.zoom( { position: 'bottomright',
+	new ScaleControl( {imperial: false, position: 'bottomright'} ).addTo(Mimapa); // sin la escala imperial
+	if (!matchMedia('(pointer: coarse)').matches) { // sólo botones de zoom para dispositivos no móviles
+		new ZoomControl( { position: 'bottomright',
 			zoomInTitle: getLiteral(dict.zoomin),
 			zoomOutTitle: getLiteral(dict.zoomout),
 		} ).addTo(Mimapa);
@@ -138,8 +147,8 @@ function actualizarMapaBase() {
 	// elimino tileLayer anterior
 	Mimapa.removeLayer(Mitilelayer);
 	// pongo tileLayer nuevo
-	Mitilelayer = gcnew.wms? L.tileLayer.wms(gcnew.url, gcnew.options).addTo(Mimapa) 
-		: L.tileLayer(gcnew.url, gcnew.options).addTo(Mimapa);
+	Mitilelayer = gcnew.wms? new WMSTileLayer(gcnew.url, gcnew.options).addTo(Mimapa) 
+		: new TileLayer(gcnew.url, gcnew.options).addTo(Mimapa);
 	// el cambio de URL no sirve para reajustar el maxNativeZoom, así que simplemente pongo un tileLayer nuevo
 	/*
 	// borro atribuciones del mapa
@@ -157,8 +166,8 @@ function actualizarMapaBase() {
 		// elimino tileLayer anterior
 		Mimapa.removeLayer(Mitilelayer);
 		// pongo tileLayer nueva
-		Mitilelayer = gcnew.wms? L.tileLayer.wms(gcnew.url, gcnew.options).addTo(Mimapa) 
-			: L.tileLayer(gcnew.url, gcnew.options).addTo(Mimapa);
+		Mitilelayer = gcnew.wms? new WMSTileLayer(gcnew.url, gcnew.options).addTo(Mimapa) 
+			: new TileLayer(gcnew.url, gcnew.options).addTo(Mimapa);
 	}*/
 }
 
@@ -206,9 +215,14 @@ async function actualizarMapa() {
 	const capaActiva = getCapaMapa(mapaActivo, zoomCelda);
 	const capaPortugal = getCapaMapa(config.mapaPortugal, zoomCelda);
 	// hay cambio de capa si cambia el mapa o la capa del mapa o la del COS2018
-	const firmaCapas = mapaActivo + ':' + (capaActiva? capaActiva.layer : '') + '|' + (capaPortugal? capaPortugal.layer : '');
-	const firmaPrevia = Sesion.firmaCapas;
-	Sesion.firmaCapas = firmaCapas;
+	// dic-26: capa de cada mapa; al cambiar, sólo se quitan las teselas de los mapas cuya capa cambia (así las del COS2018
+	// se quedan al cambiar de inventario)
+	const capasMapas = { [mapaActivo]: capaActiva? capaActiva.layer : null };
+	if (config.mapaPortugal)
+		capasMapas[config.mapaPortugal] = capaPortugal? capaPortugal.layer : null;
+	const capasPrevias = Sesion.capasMapas || {};
+	const mapasCambiados = new Set(Object.keys({ ...capasPrevias, ...capasMapas }).filter(m => capasPrevias[m] !== capasMapas[m]));
+	Sesion.capasMapas = capasMapas;
 	
 	// inicializaciones progreso y estadísticos
 	Sesion.infoTeselas = {
@@ -217,7 +231,7 @@ async function actualizarMapa() {
 		capa: capaActiva? capaActiva.layer : null,
 		// capa de cada mapa (para elegir la geometría de cada tesela)
 		capas: { [mapaActivo]: capaActiva? capaActiva.layer : null, [config.mapaPortugal]: capaPortugal? capaPortugal.layer : null },
-		cambioCapa: firmaPrevia !== firmaCapas,
+		mapasCambiados: mapasCambiados,
 		celdasMediadas: [],
 		teselasTotales: 1000, // para que no sea 0
 		teselasCompletadas: 0,
@@ -255,7 +269,7 @@ async function actualizarMapa() {
 	for (let x=grid.cellW; x<=grid.cellE; x++) {
 		for (let y=grid.cellS; y<=grid.cellN; y++) {
 			const cb = getCeldaBounds(x, y, Sesion.zoom);
-			L.rectangle(cb, {color: "#ff7800", weight: 1}).addTo(Mimapa);
+			new Rectangle(cb, {color: "#ff7800", weight: 1}).addTo(Mimapa);
 		}
 	}*/	
 	
@@ -316,22 +330,51 @@ async function actualizarMapa() {
 		}
 		
 		// limpieza de teselas si hay cambio de capa y si no borro las teselas no visibles
-		if (Sesion.infoTeselas.cambioCapa) {
+		const cambiados = Sesion.infoTeselas.mapasCambiados;
+		delete Sesion.infoTeselas.mapasCambiados; // no hace falta repetir
+		const mapasPintados = new Set();
+		for (const turi in Sesion.tesPintadas) {
+			const otes = Datos.teselas[turi];
+			if (otes) mapasPintados.add(otes.mapa);
+		}
+		if (cambiados && cambiados.size && [...mapasPintados].every(m => cambiados.has(m))) {
+			// cambian las capas de todos los mapas pintados: más rápido quitar la capa entera
 			quitarTeselas();
-			delete Sesion.infoTeselas.cambioCapa; // no hace falta repetir
 		}
 		else {
+			if (cambiados && cambiados.size) {
+				// quito sólo las teselas de los mapas cuya capa cambia
+				for (const turi of Object.keys(Sesion.tesPintadas)) {
+					const otes = Datos.teselas[turi];
+					if (otes && cambiados.has(otes.mapa) && typeof Sesion.tesPintadas[turi] === 'object') {
+						Layers.tess.removeLayer(Sesion.tesPintadas[turi]);
+						delete Sesion.tesPintadas[turi];
+						delete Sesion.tesPopupsRegenerar[turi];
+					}
+				}
+			}
 			console.time("Borrado de teselas");		
 			const gridBounds = getGridBounds(grid, zoomCelda);
 			let turisBorrar = [];
+			// dic-26: la caja de cada tesela ya viene en sus datos (más rápido que getBounds de su capa de Leaflet)
+			const gW = gridBounds.getWest(), gE = gridBounds.getEast(), gS = gridBounds.getSouth(), gN = gridBounds.getNorth();
 			for (let turi in Sesion.tesPintadas) {
 				// caso raro: hueco de tesela reservado, pero no pintado (tendrá un true), simplemente borro el hueco
 				if (Sesion.tesPintadas[turi] && typeof Sesion.tesPintadas[turi] !== 'object')
 					delete Sesion.tesPintadas[turi];
 				else {
-					const tbounds = Sesion.tesPintadas[turi].getBounds();
-					if (!gridBounds.intersects(tbounds) && !gridBounds.contains(tbounds) )
+					const ot = Datos.teselas[turi];
+					const fuera = ot && ot.west != null && !isNaN(ot.west)?
+						(ot.east < gW || ot.west > gE || ot.north < gS || ot.south > gN) :
+						!gridBounds.intersects(Sesion.tesPintadas[turi].getBounds());
+					if (fuera)
 						turisBorrar.push(turi);
+					else {
+						// dic-26: al alejarse en una capa con área mínima, fuera las teselas que ya no llegan a ese mínimo
+						// (antes se quedaban pintadas y se reproyectaban en cada zoom sin hacer falta)
+						if (!teselaVisibleEnZoom(Datos.teselas[turi], zoomCelda))
+							turisBorrar.push(turi);
+					}
 				}
 			}
 			console.info("#teselas pintadas: " + Object.keys(Sesion.tesPintadas).length + " - #teselas a borrar: " + turisBorrar.length);

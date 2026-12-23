@@ -4,7 +4,7 @@ import { spinnerTemplate, plotDashboardTemplate, treePopupTemplate, coloresIfnTe
 
 import Mustache from 'mustache';
 import bootstrap from "bootstrap/dist/js/bootstrap.bundle.min.js";
-import L from 'leaflet';
+import { LatLngBounds, LatLng, LeafletMap, WMSTileLayer, TileLayer, ScaleControl, ZoomControl, Marker, Circle, DomUtil, Canvas, Control } from 'leaflet';
 import Chart from 'chart.js/auto';
 
 import { Sesion, Datos, Layers, obtenerURL, cargarURL } from '../main.js';
@@ -554,61 +554,85 @@ function renderDashboard(noTimedEvent) {
 			}
 		}
 		// preparo datos de árboles en una primera pasada (se utilizarán también en el mapa para los marcadores)
-		const intPendientes = {};
+		// los pies del mismo árbol en varios inventarios se integran en uno, siguiendo los enlaces entre pies en cualquier
+		// dirección y de forma transitiva (el IFN2 y el IFN3 se enlazan entre sí y el IFN4 sólo con el IFN3, así que un pie
+		// del IFN4 llega al del IFN2 a través del IFN3); un enlace sólo cuenta si es único (string)
 		opl.trees = [];
+		const piesInv = {}; // iri -> { ifn, arb }
 		for (const evifn of ifns) {
 			const arboles = !ifnsobj[evifn].pinfo.trees? [] : Array.isArray(ifnsobj[evifn].pinfo.trees)? 
 				ifnsobj[evifn].pinfo.trees : [ ifnsobj[evifn].pinfo.trees ];
 			for (const arb of arboles) {
 				// sólo lo considero si tiene altura mayor que 0 
-				if (arb.heightM > 0) {
-					const tree = {
-						iri: arb.iri,
-						ifn: evifn,
-						pintable: !!(arb.lat && arb.lng),
-						//id: uriToLiteral(arb.iri, "tree-"), // ya no lo uso
-						lat: arb.lat,
-						lng: arb.lng,
-						integra: [],
-						popup: {}
-					};
-					tree.popup[evifn] = arb;
-					tree.popup[evifn].dataCapture = ifnsobj[evifn].pinfo.dataCapture; // de la parcela
-					// si este árbol está pendiente de integrarse, lo completo
-					if (intPendientes[tree.iri]) {
-						const otree = opl.trees.find((el) => el.iri === intPendientes[tree.iri]);
-						// integro tree en otree
-						otree.popup[evifn] = tree.popup[evifn];
-						otree.integra.push(tree.iri);						
-						// actualizo id
-						//if (typeof otree.id === "string") {
-						//	const idorext = otree.id + " (" + ifnsobj[otree.ifn].ifnlab + ")";
-						//	otree.id = [ idorext ];
-						//}
-						//otree.id.push( tree.id + " (" + ifnsobj[tree.ifn].ifnlab + ")" );
-						// ajustes de lat, lng y pintable
-						if (!otree.lat && tree.lat)
-							otree.lat = tree.lat;						
-						if (!otree.lng && tree.lng)
-							otree.lng = tree.lng;
-						if (otree.lng && otree.lng)
-							otree.pintable = true;
-						// ya no está pendiente
-						delete intPendientes[tree.iri]
-						// al integrarse, ya no hay que meterlo en opl.trees
-					}
-					else {					
-						// detecto si este árbol es integrable con otros de otros inventarios
-						for (const intifn of ifns) {
-							// programo integración si hay mapeo y SI ES ÚNICO
-							if (intifn !== evifn && arb["tree"+intifn] && typeof arb["tree"+intifn] === "string") 
-								intPendientes[arb["tree"+intifn]] = tree.iri;
-						}
-						// añado a la lista
-						opl.trees.push(tree);
-					}
-				}		
+				if (arb.heightM > 0)
+					piesInv[arb.iri] = { ifn: evifn, arb: arb };
 			}
+		}
+		// uniones (union-find) por los enlaces entre pies que estén en el dashboard
+		const raiz = {};
+		const buscar = (x) => { while (raiz[x] !== x) { raiz[x] = raiz[raiz[x]]; x = raiz[x]; } return x; };
+		for (const iri in piesInv)
+			raiz[iri] = iri;
+		for (const iri in piesInv) {
+			const { ifn, arb } = piesInv[iri];
+			for (const intifn of ifns) {
+				const otro = arb["tree"+intifn];
+				if (intifn !== ifn && typeof otro === "string" && piesInv[otro] && piesInv[otro].ifn === intifn) {
+					const a = buscar(iri), b = buscar(otro);
+					if (a !== b)
+						raiz[b] = a;
+				}
+			}
+		}
+		// grupos, conservando el orden de inventarios y de pies; un grupo con dos pies del mismo inventario no se integra
+		const grupos = {};
+		for (const iri in piesInv)
+			(grupos[buscar(iri)] ??= []).push(iri);
+		for (const iris of Object.values(grupos)) {
+			const porIfn = {};
+			for (const iri of iris)
+				(porIfn[piesInv[iri].ifn] ??= []).push(iri);
+			const integrable = Object.values(porIfn).every(l => l.length == 1);
+			const conjuntos = integrable? [iris] : iris.map(i => [i]);
+			for (const conj of conjuntos) {
+				// el pie principal es el del primer inventario (ifns va en orden)
+				conj.sort((a, b) => ifns.indexOf(piesInv[a].ifn) - ifns.indexOf(piesInv[b].ifn));
+				const principal = piesInv[conj[0]];
+				const tree = {
+					iri: conj[0],
+					ifn: principal.ifn,
+					pintable: false,
+					lat: undefined,
+					lng: undefined,
+					integra: conj.slice(1),
+					popup: {}
+				};
+				for (const iri of conj) {
+					const { ifn, arb } = piesInv[iri];
+					tree.popup[ifn] = arb;
+					tree.popup[ifn].dataCapture = ifnsobj[ifn].pinfo.dataCapture; // de la parcela
+				}
+				opl.trees.push(tree);
+			}
+		}
+		// posición de los pies: la referencia es el centro de la parcela del último inventario; los pies de los inventarios
+		// anteriores en la misma posición (A1) se trasladan con el desplazamiento entre centros (así un pie medido en los
+		// tres inventarios queda en un sitio); en el resto de casos cada pie queda donde lo sitúa su inventario
+		opl.ifnRef = parcelaReferencia(ifns, ifnsobj) || ifn;
+		const desplaz = {};
+		for (const ev of ifns) {
+			const pa = ifnsobj[ev].pinfo, pr = ifnsobj[opl.ifnRef].pinfo;
+			desplaz[ev] = (ev !== opl.ifnRef && pa && pa.lat && pa.lng && mismaPosicion(ev, opl.ifnRef, ifns, ifnsobj))?
+				[pr.lat - pa.lat, pr.lng - pa.lng] : [0, 0];
+		}
+		for (const tree of opl.trees) {
+			// coordenadas del pie del inventario más reciente que las tenga
+			const ev = [...ifns].reverse().find(e => tree.popup[e] && tree.popup[e].lat && tree.popup[e].lng);
+			if (ev) {
+				tree.lat = Number(tree.popup[ev].lat) + desplaz[ev][0];
+				tree.lng = Number(tree.popup[ev].lng) + desplaz[ev][1];
+			}
+			tree.pintable = !!(tree.lat && tree.lng);
 		}
 		// en esta segunda pasada preparo los iconos
 		for (const tree of opl.trees) {
@@ -641,27 +665,24 @@ function renderDashboard(noTimedEvent) {
 					row.els.push('');
 			}	
 			// especie 
-			let txlabdist = false;
-			let txlabcorta = null;
-			let txlabexp = null;
+			// (si cambia entre inventarios, cada etiqueta con sus inventarios: «Quercus ilex (IFN2, IFN3)<br>Quercus ilex subsp.
+			// ballota (IFN4)»; los inventarios con la misma etiqueta van juntos)
+			const txlabs = []; // [{lab, ifnlabs}] en el orden de los inventarios
 			for (const ifnev of ifns) {
 				if (tree.popup[ifnev]) {
 					const txuri = getMoreSpecificTaxon(tree.popup[ifnev].species);
 					const txlab = getTaxonLabel(txuri, Sesion.nomci, true);
-					// compruebo si hay cambio de especie
-					if (txlabcorta && txlabcorta !== txlab)
-						txlabdist = true;
-					// actualizo etiqueta corta 
-					txlabcorta = txlab;
-					// preparo etiqueta expandida
-					txlabexp = txlabexp? txlabexp + "<br>" + txlab + " (" + ifnsobj[ifnev].ifnlab + ")" 
-						: txlab + " (" + ifnsobj[ifnev].ifnlab + ")";
+					const previa = txlabs.find(t => t.lab === txlab);
+					if (previa)
+						previa.ifnlabs.push(ifnsobj[ifnev].ifnlab);
+					else
+						txlabs.push({ lab: txlab, ifnlabs: [ ifnsobj[ifnev].ifnlab ] });
 				}
 			}
-			if (txlabdist)
-				row.els.push(txlabexp);
+			if (txlabs.length > 1)
+				row.els.push(txlabs.map(t => t.lab + " (" + t.ifnlabs.join(", ") + ")").join("<br>"));
 			else
-				row.els.push(txlabcorta);
+				row.els.push(txlabs.length? txlabs[0].lab : null);
 			// altura
 			for (const ifnev of ifns) {
 				if (tree.popup[ifnev] && tree.popup[ifnev].heightM && tree.popup[ifnev].heightM > 0)
@@ -749,12 +770,15 @@ function renderDashboard(noTimedEvent) {
 				else {
 					delete Sesion.estado.oifns[elifn];
 					if (ifn === elifn) {
-						// aquí viene el lío, estoy cambiando el foco
-						for (const evifn in Sesion.estado.oifns) {
-							// cojo el primero de los otros y a volar
-							Sesion.estado.etid = ifnsobj[evifn].piri;
+						// cambio el foco a la parcela del inventario más reciente de los que quedan seleccionados, y los
+						// demás siguen seleccionados (IFN4 con IFN2 e IFN3, quito el IFN4: IFN3 con IFN2)
+						const quedan = config.ifnVersions.filter(ev => Sesion.estado.oifns[ev] && ifnsobj[ev] && ifnsobj[ev].piri);
+						if (quedan.length > 0) {
+							const nuevo = quedan[quedan.length - 1];
+							Sesion.estado.etid = ifnsobj[nuevo].piri;
 							Sesion.estado.oifns = {};
-							break; // sólo trabajo con uno
+							for (const ev of quedan.slice(0, -1))
+								Sesion.estado.oifns[ev] = true;
 						}
 					}
 				}			 			
@@ -972,56 +996,56 @@ function renderDashboard(noTimedEvent) {
 	if (opl.hayMapa) {
 		// preparo primero los bounds para que no se vaya a Cuenca
 		const offset = 0.0006; // 1km es aproximadamente 0,008 grados en WGS84
-		const bounds = L.latLngBounds(
-			L.latLng(ifnsobj[ifn].pinfo.lat - offset, ifnsobj[ifn].pinfo.lng - offset), //southWest
-			L.latLng(ifnsobj[ifn].pinfo.lat + offset, ifnsobj[ifn].pinfo.lng + offset)); //northEast			
-		const Minimapa = L.map('mapaparcela', {maxBounds: bounds, maxBoundsViscosity: config.geoMaxBoundsViscosity,
-				zoomControl: false, tap: false, doubleClickZoom: false, //scrollWheelZoom: 'center', 
-				wheelDebounceTime: 100, preferCanvas: true} )
-			.setView([ifnsobj[ifn].pinfo.lat, ifnsobj[ifn].pinfo.lng], config.zMiniMapa);
+		// centro: el de la parcela de referencia (la del último inventario)
+		const pref = ifnsobj[opl.ifnRef || ifn].pinfo;
+		const bounds = new LatLngBounds(
+			new LatLng(pref.lat - offset, pref.lng - offset), //southWest
+			new LatLng(pref.lat + offset, pref.lng + offset)); //northEast			
+		const Minimapa = new LeafletMap('mapaparcela', {maxBounds: bounds, maxBoundsViscosity: config.geoMaxBoundsViscosity,
+				zoomControl: false, tapHold: false, doubleClickZoom: false, //scrollWheelZoom: 'center', 
+				wheelDebounceTime: 100, renderer: new Canvas()} )
+			.setView([pref.lat, pref.lng], config.zMiniMapa);
 		// cargo el tile layer que corresponda
 		const gc = obtenerConfigMapaBaseMini();
-		let Mitilelayer = gc.wms? L.tileLayer.wms(gc.url, gc.options).addTo(Minimapa) : L.tileLayer(gc.url, gc.options).addTo(Minimapa);
+		let Mitilelayer = gc.wms? new WMSTileLayer(gc.url, gc.options).addTo(Minimapa) : new TileLayer(gc.url, gc.options).addTo(Minimapa);
 		
 		// REPOSICIONO CONTROLES DE ZOOM Y MUESTRO ESCALA DEL MAPA
-		L.control.scale( {imperial: false, position: 'bottomright'} ).addTo(Minimapa); // sin la escala imperial
-		if (!L.Browser.mobile) { // sólo botones de zoom para dispositivos no móviles
-			L.control.zoom( { position: 'bottomright',
+		new ScaleControl( {imperial: false, position: 'bottomright'} ).addTo(Minimapa); // sin la escala imperial
+		if (!matchMedia('(pointer: coarse)').matches) { // sólo botones de zoom para dispositivos no móviles
+			new ZoomControl( { position: 'bottomright',
 				zoomInTitle: getLiteral(dict.zoomin),
 				zoomOutTitle: getLiteral(dict.zoomout),
 			} ).addTo(Minimapa);
 		}
 	
 		// pinto los 4 círculos de las parcelas: 5, 10, 15, 25m
-		let circulos = pintarCirculos(Minimapa, ifnsobj[ifn].pinfo.lat, ifnsobj[ifn].pinfo.lng);
+		let circulos = pintarCirculos(Minimapa, pref.lat, pref.lng);
 		
 		// pinto los árboles de la parcela
 		for (const arb of opl.trees) {
 			// sólo los pintables
 			if (arb.pintable) {
 				// pinto marcador y popup (y lo guardo en treemarkers para usarlo en la tabla)
-				treemarkers.push(L.marker([arb.lat, arb.lng], {icon: arb.icon})
+				treemarkers.push(new Marker([arb.lat, arb.lng], {icon: arb.icon})
 					.bindPopup(popupArbolExt(arb.popup, arb.ifn), {maxWidth: 800})
 					.addTo(Minimapa));
 			}
 		}
 	
 		// botón capa satélite
-		const controlBotones = L.Control.extend({
-			options: {
-				position: 'bottomright'
-			},
-			onAdd: function (map) {
+		class controlBotones extends Control {
+			static defaultOptions = { position: 'bottomright' };
+			onAdd(map) {
 				// preparo botonera vertical
-				const container = L.DomUtil.create('div', "leaflet-bar leaflet-control btn-group-vertical");
+				const container = DomUtil.create('div', "leaflet-bar leaflet-control btn-group-vertical");
 				container.setAttribute("role", "group");
 						
 				// link esri
-				const le = L.DomUtil.create("a", "leaflet-bar-part leaflet-bar-part-single esri", container);
+				const le = DomUtil.create("a", "leaflet-bar-part leaflet-bar-part-single esri", container);
 				le.title = getLiteral(dict.satellite);
 				le.href = "#";
 				le.setAttribute("role", "button");
-				const les = L.DomUtil.create('span', 'bi bi-layers-fill', le);
+				const les = DomUtil.create('span', 'bi bi-layers-fill', le);
 				if (Sesion.estado.mapType === config.mapConfig.mapType[1]) { // satélite
 					le.setAttribute("style", "background-color: #6c757d;");
 					les.setAttribute("style", "color: white;");
@@ -1037,8 +1061,8 @@ function renderDashboard(noTimedEvent) {
 					const newgc = obtenerConfigMapaBaseMini();
 					for (let clave of Object.keys(Minimapa.attributionControl._attributions))
 						Minimapa.attributionControl.removeAttribution(clave);
-					Mitilelayer = newgc.wms? L.tileLayer.wms(newgc.url, newgc.options).addTo(Minimapa) :
-						 L.tileLayer(newgc.url, newgc.options).addTo(Minimapa);
+					Mitilelayer = newgc.wms? new WMSTileLayer(newgc.url, newgc.options).addTo(Minimapa) :
+						 new TileLayer(newgc.url, newgc.options).addTo(Minimapa);
 					// actualizo aspecto botón
 					if (Sesion.estado.mapType === config.mapConfig.mapType[1]) {					
 						document.querySelector(".esri").style.backgroundColor = "#6c757d";
@@ -1051,11 +1075,11 @@ function renderDashboard(noTimedEvent) {
 					// actualizo círculos
 					for (const circ of circulos)
 						Minimapa.removeLayer(circ);
-					circulos = pintarCirculos(Minimapa, ifnsobj[ifn].pinfo.lat, ifnsobj[ifn].pinfo.lng);
+					circulos = pintarCirculos(Minimapa, pref.lat, pref.lng);
 				});
 				return container;
 			}
-		});
+		}
 		Minimapa.addControl(new controlBotones());
 	}
 }
@@ -1066,16 +1090,16 @@ function pintarCirculos(mm, lat, lng) {
 	const opacint = Sesion.estado.mapType === config.mapConfig.mapType[0]? 0.5 : 0.2;
 	const opacext = Sesion.estado.mapType === config.mapConfig.mapType[0]? 0.3 : 0.1;
 	const circulos = [];
-	circulos.push(L.circle([lat, lng],
+	circulos.push(new Circle([lat, lng],
 		{color: config.colores[config.colcircplotind][imax-6], weight: 1, radius: config.radioParcelaN3, fillOpacity: opacint})
 		.addTo(mm));
-	circulos.push(L.circle([lat, lng],
+	circulos.push(new Circle([lat, lng],
 		{color: config.colores[config.colcircplotind][imax-4], weight: 1, radius: config.radioParcelaN2, fillOpacity: opacext})
 		.addTo(mm));
-	circulos.push(L.circle([lat, lng],
+	circulos.push(new Circle([lat, lng],
 		{color: config.colores[config.colcircplotind][imax-2], weight: 1, radius: config.radioParcelaN1, fillOpacity: opacext})
 		.addTo(mm));
-	circulos.push(L.circle([lat, lng],
+	circulos.push(new Circle([lat, lng],
 		{color: config.colores[config.colcircplotind][imax], weight: 1, radius: config.radioParcelaN0, fillOpacity: opacext})
 		.addTo(mm));
 	return circulos;
@@ -1321,3 +1345,44 @@ function goBack() {
 }
 	
 export { dashboardParcela };
+
+
+// PARCELAS EN LA MISMA POSICIÓN ENTRE INVENTARIOS
+// parcela de referencia del dashboard: la del inventario más reciente con coordenadas
+function parcelaReferencia(ifns, ifnsobj) {
+	return [...ifns].reverse().find(e => ifnsobj[e].pinfo && ifnsobj[e].pinfo.lat && ifnsobj[e].pinfo.lng);
+}
+// código de la clase de parcela (A1, A4C, NN…): en el IFN3, del tipo de parcela (…/Plot-A1); en el IFN4, de la clase y subclase
+function codigoClaseParcela(pinfo) {
+	if (!pinfo || !pinfo.plotType)
+		return null;
+	const iri = Array.isArray(pinfo.plotType)? pinfo.plotType[0] : pinfo.plotType;
+	return String(iri).split('/').pop().replace(/^Plot-/, '').replace(/^ifn4-/, '').replace(/^plotClassSubclass-/, '');
+}
+// ¿la parcela de un inventario está en la misma posición que la del anterior? IFN3: tipo A1 (la del IFN2); IFN4: subclase 1
+// de una parcela A o de una que viene de una de refuerzo del IFN3 (1-4)
+function mismaPosicionQueAnterior(ev, pinfo) {
+	const cod = codigoClaseParcela(pinfo);
+	if (!cod)
+		return false;
+	if (ev === 'ifn3')
+		return cod === 'A1';
+	if (ev === 'ifn4')
+		return ['A1', '11', '21', '31', '41'].includes(cod);
+	return false;
+}
+// ¿la parcela de ev está en la misma posición que la de ref (más reciente)? lo tiene que estar en cada paso intermedio, y hacen
+// falta las fichas de los inventarios intermedios
+function mismaPosicion(ev, ref, ifns, ifnsobj) {
+	const vs = config.ifnVersions;
+	const i0 = vs.indexOf(ev), i1 = vs.indexOf(ref);
+	if (i0 < 0 || i1 <= i0)
+		return false;
+	for (let k = i0 + 1; k <= i1; k++) {
+		const v = vs[k];
+		if (!ifns.includes(v) || !mismaPosicionQueAnterior(v, ifnsobj[v].pinfo))
+			return false;
+	}
+	return true;
+}
+

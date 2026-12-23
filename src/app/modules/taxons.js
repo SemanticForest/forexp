@@ -39,6 +39,31 @@ function getMoreSpecificTaxon(types) {
 	// devuelvo suri
 	return suri;
 } 
+// dic-26: las expuris de un taxón grande (una clase, un orden) son miles de especies: para ver si una especie está en ellas
+// se usa un Set, creado una vez por lista (con includes, pintar miles de teselas o parcelas con un taxón así era muy lento)
+const conjuntosExpuris = new WeakMap();
+const SIN_EXPURIS = [];
+function conjuntoExpuris(lista) {
+	lista = lista || SIN_EXPURIS;
+	let c = conjuntosExpuris.get(lista);
+	if (!c) {
+		c = new Set(lista);
+		conjuntosExpuris.set(lista, c);
+	}
+	return c;
+}
+// correspondencia de las expuris de un taxón con los taxones de un inventario, como Set y calculada una sola vez por par
+// (taxón, inventario): para un taxón grande son miles de especies que mapear (dic-26)
+const correspondenciasCache = new Map();
+function conjuntoCorrespondencia(tx, ifn) {
+	const k = tx + '|' + ifn;
+	let c = correspondenciasCache.get(k);
+	if (!c) {
+		c = new Set(Datos.taxones[tx]? correspondenciaTaxonMulti(Datos.taxones[tx].expuris, ifn) : []);
+		correspondenciasCache.set(k, c);
+	}
+	return c;
+}
 function sumMeasureTaxon(measure, tx) { // lo usaré sólo en parcelas
 	// obtengo medida por taxón
 	let sum = 0;
@@ -49,7 +74,7 @@ function sumMeasureTaxon(measure, tx) { // lo usaré sólo en parcelas
 				sum += measure[evtx];
 			else {
 				// compruebo si está contenida evtx en la lista de especies expandida de tx
-				if (Datos.taxones[tx].expuris.includes(evtx) )
+				if (conjuntoExpuris(Datos.taxones[tx].expuris).has(evtx))
 					sum += measure[evtx];
 			}	
 		}
@@ -71,7 +96,7 @@ function sumPropInfoTaxon(infosar, prop, txuri) { // lo usaré sólo en provinci
 			else {
 				if (is.species) {
 					// compruebo si la especie del elemento infoEspecies está en la lista de especies expandida de spuri
-					if (Datos.taxones[txuri].expuris.includes(is.species))
+					if (conjuntoExpuris(Datos.taxones[txuri].expuris).has(is.species))
 						sum += getLiteral(is[prop]);
 				}
 			}
@@ -156,7 +181,13 @@ function visualizarFiltrosTaxon() {
 		const colsactivos = Sesion.taxonesColores.slice(0, Sesion.taxones.length);
 		for (let ind=0; ind<Sesion.taxones.length; ind++) {
 			const tx = Sesion.taxones[ind];
-			const label = getTaxonLabel(tx, Sesion.nomci, true);
+			// etiqueta de la selección y, si en este inventario se filtra con otro taxón, también la de éste
+			const txsel = Sesion.taxonesSel[ind] || tx;
+			// (sólo si la correspondencia no es directa: Picea abies del IFN3 se filtra en el IFN4 con su Picea abies)
+			let label = getTaxonLabel(txsel, Sesion.nomci, true);
+			const labelInv = getTaxonLabel(tx, Sesion.nomci, true);
+			if (txsel !== tx && labelInv !== label)
+				label += ' (' + labelInv + ')';
 			// incluyo colores posibles
 			let colores = [];
 			const colsno = colsactivos.filter(c => c !== Sesion.taxonesColores[ind]);
@@ -166,10 +197,11 @@ function visualizarFiltrosTaxon() {
 			const txobj = {
 				ind: ind,
 				turi: tx,
+				turisel: txsel,
 				textoFiltroTaxon: getLiteral(dict.filtering) +' <strong>' + label + '</strong>',
 				color: config.colores[Sesion.taxonesColores[ind]][1],
 				colores: colores,
-				info: Datos.taxones[tx].wikidata? true : false,
+				info: Datos.taxones[txsel].wikidata? true : false,
 				noplots: !Sesion.estado.plots, // nuevo				
 				filterUnset: !Sesion.taxonesFiltros[tx] // nuevo
 			};
@@ -203,6 +235,7 @@ function visualizarFiltrosTaxon() {
 				delete Sesion.taxonesFiltros[Sesion.taxones[ind]];
 				// elimino el taxón 
 				Sesion.taxones.splice(ind, 1);
+				Sesion.taxonesSel.splice(ind, 1);
 				Sesion.taxonesCorrExpuris.splice(ind, 1);
 				// reajusto colores
 				const col = Sesion.taxonesColores[ind]; // recupero el color
@@ -367,6 +400,9 @@ function mostrarInfoTaxon() {
 	// resumen
 	if (taxon.extract)
 		popobj.resumen = getLiteral(taxon.extract);
+	// grupo de taxones: la información es la de su taxón de ifnTop (p. ej. el género)
+	if (taxon.infoFrom && Datos.taxones[taxon.infoFrom])
+		popobj.infoFrom = getLiteral(dict.infoFrom) + ' ' + getTaxonLabel(taxon.infoFrom, true, true) + ':';
 	// wikidataPage
 	if (taxon.wikidata)
 		popobj.wikidataPage = taxon.wikidata;
@@ -510,8 +546,8 @@ function renderSeleccionTaxon(activar) {
 				// incluyo también el indice
 				spinfo.indice = 0;
 				spinfo.indentspace = '';
-				// añado el objeto SÓLO SI TIENE INDIVIDUOS Y NO ES DE txup23
-				if (spinfo.allindivs > 0 && !spuri.startsWith(config.prefixes.txup23))
+				// añado el objeto SÓLO SI TIENE INDIVIDUOS Y NO ES DE txup
+				if (spinfo.allindivs > 0 && !spuri.startsWith(config.prefixes.txup))
 					btaxainfo.push(spinfo);
 			}
 		
@@ -588,8 +624,8 @@ function renderSugeTaxones(entrada, sugerencias) {
 				spinfo.labelshown += spinfo.label.substr(0, ind);
 			spinfo.labelshown += "<strong>" + spinfo.label.substr(ind, entrada.length) + "</strong>"
 			spinfo.labelshown += spinfo.label.substr(ind + entrada.length);			
-			// añado el objeto SÓLO SI TIENE INDIVIDUOS Y NO ES DE txup23
-			if (spinfo.allindivs > 0 && !suge.startsWith(config.prefixes.txup23))
+			// añado el objeto SÓLO SI TIENE INDIVIDUOS Y NO ES DE txup
+			if (spinfo.allindivs > 0 && !suge.startsWith(config.prefixes.txup))
 				sinfo.sugerencias.push(spinfo);
 		}
 	}
@@ -677,8 +713,8 @@ function handlerExpandTaxon(event) {
 			// incluyo también el indent
 			subspinfo.indice = newIndice;
 			subspinfo.indentspace = indentSpace;
-			// añado el objeto SÓLO SI TIENE INDIVIDUOS Y NO ES DE txup23
-			if (subspinfo.allindivs > 0 && !subspuri.startsWith(config.prefixes.txup23))
+			// añado el objeto SÓLO SI TIENE INDIVIDUOS Y NO ES DE txup
+			if (subspinfo.allindivs > 0 && !subspuri.startsWith(config.prefixes.txup))
 				scobj.push(subspinfo);
 		}
 		
@@ -741,11 +777,11 @@ function getInfoSpecies(spuri) {
 	// etiqueta especie
 	spinfo.label = getTaxonLabel(spuri, Sesion.nomci);
 	spinfo.nc = Sesion.nomci;
-	// info número de clases SÓLO SI TIENE INDIVIDUOS Y NO ES DE txup23
+	// info número de clases SÓLO SI TIENE INDIVIDUOS Y NO ES DE txup
 	spinfo.nclasses = 0;
 	for (let suburi of Datos.taxones[spuri].subclasses) {
 		if (Datos.taxones[suburi] && Datos.taxones[suburi].indivs[Sesion.estado.ifn].countALL > 0
-				&& !suburi.startsWith(config.prefixes.txup23))
+				&& !suburi.startsWith(config.prefixes.txup))
 			spinfo.nclasses++;
 	}
 	if (spinfo.nclasses == 0)
@@ -796,9 +832,10 @@ function tratarSeleccionTaxon(turi) {
 			console.log("Selección taxón " + turi);
 			console.time("Selección taxón");
 	
-			// guardo taxón
+			// guardo taxón (la selección y el taxón con el que se filtra coinciden: es del inventario activo)
 			Sesion.taxones.push(turi);
-			Sesion.taxonesCorrExpuris.push( correspondenciaTaxonMulti(Datos.taxones[turi].expuris, "ifn3") );
+			Sesion.taxonesSel.push(turi);
+			Sesion.taxonesCorrExpuris.push( correspondenciasExpuris(Datos.taxones[turi].expuris) );
 			
 			// reajusto URL, pero no recargo
 			history.replaceState(Sesion.estado, "", obtenerURL());
@@ -973,58 +1010,90 @@ function handlerAjustarFiltroTaxon() {
 // USO ONTOLOGÍA UP23 PARA EXTRAER CORRESPONDENCIAS
 ///////////////////////////////////////////////////
 // se usa en cargarURL para mapear un taxón de un ifn a otro ifnobj
+// CORRESPONDENCIA DE TAXONES ENTRE INVENTARIOS (con las clases comunes de ifnUp234)
+// En ifnUp234 hay una jerarquía propia: un grupo (Juniperus cedrus / Juniperus communis / Juniperus oxycedrus) tiene como
+// subclases las clases de cada especie (JuniperusCommunis…), y de cada clase cuelgan los taxones de cada inventario (el
+// grupo del IFN2 cuelga del grupo; Juniperus communis del IFN3 y del IFN4, de JuniperusCommunis).
+// clase de ifnUp234 de un taxón (el propio taxón si ya es de ifnUp234)
+function claseUp(turi) {
+	if (turi.startsWith(config.prefixes.txup))
+		return turi;
+	return Datos.taxones[turi].superclasses.find((supuri) => supuri.startsWith(config.prefixes.txup));
+}
+// taxones de ifnobj equivalentes a turi: los que cuelgan de su clase de ifnUp234 o, si no hay ninguno, de la primera clase
+// de ifnUp234 superior que los tenga (el taxón es más específico que lo que distingue ifnobj); si ninguna los tiene (una
+// especie que ifnobj sólo registra como género, Cedrus atlantica en el IFN3 y Cedrus en el IFN2), los del taxón de ifnTop
+// más cercano que los tenga; devuelve también la clase de la que cuelgan
+function equivalentesTaxon(turi, ifnobj) {
+	const pref = config.prefixes["tx"+ifnobj];
+	const vistos = new Set();
+	const buscar = (inicio, prefijo) => {
+		let clase = inicio;
+		while (clase && Datos.taxones[clase] && !vistos.has(clase)) {
+			vistos.add(clase);
+			const eq = Datos.taxones[clase].expuris.filter((u) => u.startsWith(pref));
+			if (eq.length > 0)
+				return { up: clase, eq: eq };
+			clase = Datos.taxones[clase].superclasses.find((supuri) => supuri.startsWith(prefijo));
+		}
+		return null;
+	};
+	const top = (uri) => Datos.taxones[uri]? Datos.taxones[uri].superclasses.find((supuri) => supuri.startsWith(config.prefixes.txtop)) : undefined;
+	const up = claseUp(turi);
+	return buscar(up, config.prefixes.txup) || buscar(top(turi) || (up && top(up)), config.prefixes.txtop);
+}
+// taxón con el que se filtra turi en ifnobj: el equivalente si es uno; si son varios, el taxón de ifnTop que los agrupa
+// (por encima de la clase de ifnUp234 en la que coinciden); null si no hay correspondencia
 function correspondenciaTaxon(turi, ifnobj) {
-	// de momento sólo devuelvo una o null
 	if (!Datos.taxones[turi])
 		return null;
 	// caso trivial, nada que mapear
 	if (turi.startsWith(config.prefixes.txtop) || turi.startsWith(config.prefixes["tx"+ifnobj]))
 		return turi;
-	// hay que hacer mapeo, analizo las superclases y busco taxón txup23
-	const txup23 = Datos.taxones[turi].superclasses.find((supuri) => supuri.startsWith(config.prefixes.txup23));
-	// si no hay txup23, nada que hacer
-	if (!txup23) 
+	const r = equivalentesTaxon(turi, ifnobj);
+	if (!r)
 		return null;
-	// analizo los mapeos de txup23 para ifnobj
-	const txifnobj = Datos.taxones[txup23].subclasses.filter((suburi) => suburi.startsWith(config.prefixes["tx"+ifnobj]));
-	if (txifnobj.length == 0) // sin mapeos
-		return null;
-	else if (txifnobj.length == 1) // mapeo 1-1, lo devuelvo
-		return txifnobj[0];
-	else {
-		// caso complicado, se mapea a varios taxones
-		// devuelvo el primer taxón padre de tipo txtop de txup23
-		return Datos.taxones[txup23].superclasses.find((supuri) => supuri.startsWith(config.prefixes.txtop));
-	}	
+	if (r.eq.length == 1)
+		return r.eq[0];
+	// varios: el taxón de ifnTop que los agrupa (el género Juniperus para el grupo de enebros del IFN2 en el IFN3)
+	let clase = r.up;
+	const vistos = new Set();
+	while (clase && Datos.taxones[clase] && !clase.startsWith(config.prefixes.txtop) && !vistos.has(clase)) {
+		vistos.add(clase);
+		clase = Datos.taxones[clase].superclasses.find((supuri) => supuri.startsWith(config.prefixes.txtop))
+			|| Datos.taxones[clase].superclasses.find((supuri) => supuri.startsWith(config.prefixes.txup));
+	}
+	return clase && clase.startsWith(config.prefixes.txtop)? clase : r.up;
+}
+// correspondencia de las expuris de un taxón con los taxones de cada inventario ({ifn2: [...], ifn3: [...], ifn4: [...]}):
+// cada mapa de teselas está anotado con los taxones de su inventario (config.mapas[mapa].taxa: MCA con el IFN2, MFE50 y COS
+// con el IFN3, MFE25 con el IFN4)
+function correspondenciasExpuris(expuris) {
+	const r = {};
+	for (const ifn of config.ifnVersions)
+		r[ifn] = correspondenciaTaxonMulti(expuris, ifn);
+	return r;
+}
+// taxones con los que está anotado un mapa de teselas
+function taxaMapa(mapa) {
+	return (config.mapas[mapa] && config.mapas[mapa].taxa) || 'ifn3';
 }
 // se usa en las teselas para mapear una lista de taxones de un ifn a otra lista de taxones de ifnobj
 function correspondenciaTaxonMulti(turis, ifnobj) {
-	let oturis = []; // la respuesta
+	let oturis = new Set(); // la respuesta
 	for (let turi of turis) {
 		if (!Datos.taxones[turi])
 			continue;
-		
 		// caso trivial, nada que mapear
 		if (turi.startsWith(config.prefixes.txtop) || turi.startsWith(config.prefixes["tx"+ifnobj])) {
-			oturis.push(turi);
+			oturis.add(turi);
 			continue;
 		}
-		
-		// hay que hacer mapeo, analizo las superclases y busco taxón txup23
-		const txup23 = Datos.taxones[turi].superclasses.find((supuri) => supuri.startsWith(config.prefixes.txup23));
-		// si no hay txup23, nada que hacer
-		if (!txup23) 
-			continue;
-		// analizo los mapeos de txup23 para ifnobj
-		const txifnobj = Datos.taxones[txup23].subclasses.filter((suburi) => suburi.startsWith(config.prefixes["tx"+ifnobj]));
-		if (txifnobj.length == 0) // sin mapeos
-			continue;
-		else if (txifnobj.length == 1) // mapeo 1-1, lo devuelvo
-			oturis.push(txifnobj[0]);
-		else // incluyo la lista de taxones objetivo
-			oturis = oturis.concat(txifnobj);
+		const r = equivalentesTaxon(turi, ifnobj);
+		if (r)
+			r.eq.forEach((u) => oturis.add(u));
 	}
-	return oturis;
+	return [...oturis];
 }
 
 function getTaxonLabel(turi, nomci, incluiri) {
@@ -1040,5 +1109,5 @@ function getTaxonLabel(turi, nomci, incluiri) {
 	return txlab;
 }
 
-export { getMoreSpecificTaxon, sumMeasureTaxon, sumPropInfoTaxon, handlerNombreCientifico, handlerFiltrarTaxon, handlerAjustarFiltroTaxon,
-	visualizarFiltrosTaxon, correspondenciaTaxon, correspondenciaTaxonMulti, mostrarInfoTaxon, getTaxonLabel };
+export { conjuntoExpuris, conjuntoCorrespondencia, getMoreSpecificTaxon, sumMeasureTaxon, sumPropInfoTaxon, handlerNombreCientifico, handlerFiltrarTaxon, handlerAjustarFiltroTaxon,
+	visualizarFiltrosTaxon, correspondenciaTaxon, correspondenciaTaxonMulti, correspondenciasExpuris, taxaMapa, mostrarInfoTaxon, getTaxonLabel };

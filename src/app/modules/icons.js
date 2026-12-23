@@ -1,9 +1,9 @@
 import config from '../data/config.json';
 
-import L from 'leaflet';
+import { Icon } from 'leaflet';
 
 import { Sesion, Datos } from '../main.js';
-import { getMoreSpecificTaxon } from './taxons.js';
+import { getMoreSpecificTaxon, conjuntoExpuris } from './taxons.js';
 
 // ICONOS
 let iconos = {};
@@ -29,7 +29,7 @@ function generaIconos() {
 	}
 	// genero icono de lugar
 	// a partir de https://github.com/pointhi/leaflet-color-markers
-	iconos.lugar = new L.Icon({
+	iconos.lugar = new Icon({
 		iconUrl: new URL('../images/marker-icon-2x-blue.png', import.meta.url),
 		shadowUrl: new URL('../images/marker-shadow.png', import.meta.url),
 		iconSize: [25, 41],
@@ -49,7 +49,7 @@ function generaIconoArbol(nfich) {
 	// tengo que generar de forma muy rara la URL de la imagen por culpa de Parcel: https://github.com/parcel-bundler/parcel/issues/3056
 	let urlarb = new URL('../images/frondosa.png', import.meta.url); // url estática
 	urlarb.pathname = nfich + '.png'; // y cambio aquí el pathname
-	return new L.Icon({
+	return new Icon({
 		iconUrl: urlarb,
 		iconSize:     [80, 80], // size of the icon
 		iconAnchor:   [40, 76], // point of the icon which will correspond to marker's location
@@ -70,7 +70,7 @@ function getIconoArbol(arb, dashcol) {
 			for (const furi in config.familyicons) {
 				// compruebo si está incluido txuri en la lista de uris expandida de la familia
 				//if ( _.contains(Datos.taxones[furi].expuris, txuri) )
-				if (Datos.taxones[furi].expuris.includes(txuri))
+				if (conjuntoExpuris(Datos.taxones[furi]?.expuris).has(txuri)) // ?. por si falta el taxón (p. ej. de otro inventario)
 					icaux = iconos[furi]; // ¡es de la familia!
 			}
 			// guardo para luego
@@ -100,7 +100,7 @@ function getIconoArbol(arb, dashcol) {
 	for (let ind=0; ind<Sesion.taxones.length; ind++) {
 		const tx = Sesion.taxones[ind];
 		// si alguna especie de árbol coincide...
-		if (Datos.taxones[tx].expuris.includes(txuri)) {
+		if (conjuntoExpuris(Datos.taxones[tx].expuris).has(txuri)) {
 			// incluyo sólo si numexpurissel es null o si el número de expuris es menor que numexpurissel
 			if (numexpurissel == null || Datos.taxones[tx].expuris.length < numexpurissel) {
 				// guardo color y número de expuris

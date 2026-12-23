@@ -26,7 +26,7 @@ import 'nouislider/dist/nouislider.css';
 import 'shepherd.js/dist/css/shepherd.css';
 import "./css/forexp.css";
 
-import L from 'leaflet';
+import { LayerGroup } from 'leaflet';
 import bootstrap from "bootstrap/dist/js/bootstrap.bundle.min.js";
 import JSONCrush from 'jsoncrush';
 
@@ -42,7 +42,7 @@ import { ajustarColorParcelas, ajustarPopupsParcelas } from './modules/plots.js'
 import { ajustarColorArboles, ajustarPopupsArboles } from './modules/trees.js';
 import { dashboardParcela } from './modules/dashboards.js';
 import { renderEntradaLugares } from './modules/places.js';
-import { visualizarFiltrosTaxon, correspondenciaTaxon, correspondenciaTaxonMulti } from './modules/taxons.js';
+import { visualizarFiltrosTaxon, correspondenciaTaxon, correspondenciasExpuris } from './modules/taxons.js';
 import { generaIconos } from './modules/icons.js';
 import { lanzarTour } from './modules/shepherd.js';
 import { getFirebaseApp, sendEvent } from './modules/events.js';
@@ -96,9 +96,10 @@ async function inicializar() {
 	Sesion.nomci = localStorage.getItem('nomci') === "false"? false : true;
 
 	// inicializo filtros de taxones
-	Sesion.taxones = [];	
+	Sesion.taxones = []; // taxones con los que se filtra en el inventario activo (los de la selección, o sus equivalentes)
+	Sesion.taxonesSel = []; // taxones que eligió el usuario (no cambian al cambiar de inventario; van en la URL)
 	Sesion.taxonesColores = [];
-	Sesion.taxonesCorrExpuris = []; // guardo la correspondencia de las expuris de cada taxón a "ifn3" (necesario para las teselas)
+	Sesion.taxonesCorrExpuris = []; // correspondencia de las expuris de cada taxón con los taxones de cada inventario (para las teselas)
 	Sesion.taxonesFiltros = {}; // mapa, incluyendo el caso de treeUri
 	// inicializo sugerencias taxones 
 	Sesion.taxonFocus = -1;
@@ -334,9 +335,9 @@ async function inicializar() {
 	// INICIALIZO LayerGroup DE PROVINCIAS
 	Layers.provs = inicializarProvincias();
 	// INICIALIZO LayerGroup DE PARCELAS
-	Layers.parcs = L.layerGroup().addTo(Mimapa);	
+	Layers.parcs = new LayerGroup().addTo(Mimapa);	
 	// INICIALIZO LayerGroup DE ÁRBOLES
-	Layers.arbs = L.layerGroup().addTo(Mimapa);
+	Layers.arbs = new LayerGroup().addTo(Mimapa);
 	
 	// GENERO ICONOS
 	generaIconos();
@@ -525,6 +526,7 @@ function cargarURL(inicial) {
 	// en modo mapa incluyo filtros de taxones si están presentes (Y SON COMPATIBLES) o si es el caso inicial (antes de cargar las especies)
 	if (Sesion.estado.path === "map") {
 		Sesion.taxones = []; // inicializo
+		Sesion.taxonesSel = [];
 		Sesion.taxonesCorrExpuris = [];
 		if (urlParams.get('tx')) {
 			let taxones = urlParams.getAll('tx'); // devuelve un array (puede haber múltiples valores)
@@ -541,18 +543,21 @@ function cargarURL(inicial) {
 					// esto quiere decir que si tuviéramos un taxón del ifn3 y el inventario ifn2 habrá que buscar una alternativa
 					// esto podrá ser consecuencia de una URL inicial mal generada (caso raro) o más bien por el cambio de edición de inventario
 					//console.warn("Tx inicial: " + taxon);
+					// la selección se mantiene (taxon) y se filtra con su equivalente en el inventario activo (txmap)
 					const txmap = correspondenciaTaxon(taxon, Sesion.estado.ifn);
-					if (txmap)
-						objt[txmap] = true;
+					if (txmap && !Object.values(objt).includes(txmap))
+						objt[taxon] = txmap;
 					//console.warn("Tx destino (" + Sesion.estado.ifn + "): " + txmap);
 				}			
 			}
 			// guardo en la sesión evitando superar el número máximo de filtros de taxones
 			for (let taxon in objt) {
 				if (Sesion.taxones.length < config.maxTaxonFilters) {
-					Sesion.taxones.push(taxon);
+					const efectivo = inicial? taxon : objt[taxon];
+					Sesion.taxonesSel.push(taxon);
+					Sesion.taxones.push(efectivo);
 					if (!inicial)
-						Sesion.taxonesCorrExpuris.push( correspondenciaTaxonMulti(Datos.taxones[taxon].expuris, "ifn3") );
+						Sesion.taxonesCorrExpuris.push( correspondenciasExpuris(Datos.taxones[efectivo].expuris) );
 				}
 			}
 		}
@@ -712,7 +717,9 @@ function obtenerURL() { // devuelve la URL a partir de Sesion.estado
 		//searchpars.push('layer='+Sesion.estado.layer);
 	}
 	if (Sesion.taxones && Sesion.estado.path === "map") {
-		for (let taxon of Sesion.taxones) {
+		// en la URL va la selección del usuario, no los equivalentes del inventario activo
+		const seleccion = (Sesion.taxonesSel && Sesion.taxonesSel.length == Sesion.taxones.length)? Sesion.taxonesSel : Sesion.taxones;
+		for (let taxon of seleccion) {
 			// aplico prefijo
 			const tx = applyPrefix(taxon, config.prefixes);
 			searchpars.push('tx=' + tx);

@@ -61,7 +61,7 @@ function lanzarTour() {
 		]
 	});
 	//'Zoom',
-	if (!L.Browser.mobile) {
+	if (!matchMedia('(pointer: coarse)').matches) {
 		tour.addStep({
 			title: getLiteral(dict.tourTitle2),
 			text: getLiteral(dict.tourText2),

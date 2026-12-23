@@ -4,17 +4,16 @@ import { cardTemplate, layerGroupTemplate } from '../data/htmlTemplates.js';
 
 import Mustache from 'mustache';
 import bootstrap from "bootstrap/dist/js/bootstrap.bundle.min.js";
-import L from 'leaflet';
+import { Control, FeatureGroup, DomUtil } from 'leaflet';
 import { LocateControl } from "leaflet.locatecontrol";
 import "leaflet.locatecontrol/dist/L.Control.Locate.min.css";
-import "leaflet-draw/dist/leaflet.draw.css";
-import 'leaflet-draw';
+import { PoligonoControl } from './poligono.js';
 
 
 import { Sesion, Datos, Layers, obtenerURL, cargarURL } from '../main.js';
 import { Mimapa, mapaMovido, actualizarMapaBase } from './map.js';
 import { handlerFiltrarTaxon, handlerNombreCientifico, visualizarFiltrosTaxon, handlerAjustarFiltroTaxon,
-	correspondenciaTaxon, correspondenciaTaxonMulti } from './taxons.js';
+	correspondenciaTaxon, correspondenciasExpuris } from './taxons.js';
 import { renderEntradaLugares, obtenerSugerenciasLugares, renderSugerenciasLugares, ajustarLugarfocus } from './places.js';
 import { ajustarPopupsProvincias, quitarProvincias } from './provinces.js';
 import { ajustarPopupsTeselas, quitarTeselas } from './patches.js';
@@ -30,10 +29,10 @@ let drawControl;
 // PANEL DE CONTROL
 function cargarPanel() {
 	//  panel de control de info
-	let panelInfo = L.control({'position':'topleft'});
+	let panelInfo = new Control({'position':'topleft'});
 	panelInfo.onAdd = function (map) {
 		// creo div con clase "card" de bootstrap
-		this._div = L.DomUtil.create('div', 'card ms-1 ms-sm-2 mt-1 mt-sm-2 panel-control');	// versión 5.3 bootstrap
+		this._div = DomUtil.create('div', 'card ms-1 ms-sm-2 mt-1 mt-sm-2 panel-control');	// versión 5.3 bootstrap
 		return this._div;
 	};
 	panelInfo.init = function () {
@@ -58,25 +57,33 @@ function cargarPanel() {
 				// selección edición ifn
 				sendEvent( 'select_content', { content_type: 'edition_' + Sesion.estado.ifn } );
 			
-			 	// reinicio taxones (con las agrupaciones del IFN2 podría quedarme con menos filtros)
+			 	// la selección de taxones no cambia: recalculo con qué taxón se filtra cada uno en el nuevo inventario
+			 	// (navegando la ontología: un grupo del IFN2 se filtra en el IFN3 con su género, y una especie del IFN3 en el IFN2 con su grupo)
+			 	// (con las agrupaciones del IFN2 podría quedarme con menos filtros)
+			 	const seleccion = Sesion.taxonesSel.length == Sesion.taxones.length? Sesion.taxonesSel : Sesion.taxones;
 			 	const taxonesnew = [];
+			 	const taxonesSelnew = [];
 			 	const taxonesCorrExpurisnew = [];
-			 	for (const tx of Sesion.taxones) {
-			 		const txmap = correspondenciaTaxon(tx, Sesion.estado.ifn);
-			 		// sólo lo incluyo si no estaba
-			 		if (!taxonesnew.includes(txmap)) {			 		
+			 	for (let ind = 0; ind < seleccion.length; ind++) {
+			 		const txsel = seleccion[ind];
+			 		const txant = Sesion.taxones[ind];
+			 		const txmap = correspondenciaTaxon(txsel, Sesion.estado.ifn);
+			 		// sólo lo incluyo si tiene correspondencia y no estaba
+			 		if (txmap && !taxonesnew.includes(txmap)) {
 				 		taxonesnew.push(txmap);
-				 		taxonesCorrExpurisnew.push( correspondenciaTaxonMulti(Datos.taxones[txmap].expuris, "ifn3") );
+				 		taxonesSelnew.push(txsel);
+				 		taxonesCorrExpurisnew.push( correspondenciasExpuris(Datos.taxones[txmap].expuris) );
 			 		}
 			 		// además, reemplazo lo que hubiera en el filtro de taxón de un ifn a otro
-			 		if (Sesion.taxonesFiltros[tx]) {
+			 		if (txmap && Sesion.taxonesFiltros[txant] && txant !== txmap) {
 			 			if (!Sesion.taxonesFiltros[txmap]) // no reescribo varias veces
-				 			Sesion.taxonesFiltros[txmap] = Sesion.taxonesFiltros[tx];
-			 			delete Sesion.taxonesFiltros[tx];
+				 			Sesion.taxonesFiltros[txmap] = Sesion.taxonesFiltros[txant];
+			 			delete Sesion.taxonesFiltros[txant];
 			 		}
 			 	}
 			 	Sesion.taxones = taxonesnew;
-			 	Sesion.taxonesCorrExpuri = taxonesCorrExpurisnew;
+			 	Sesion.taxonesSel = taxonesSelnew;
+			 	Sesion.taxonesCorrExpuris = taxonesCorrExpurisnew;
 			 	
 				 // reajusto URL
 				history.replaceState(Sesion.estado, "", obtenerURL());
@@ -248,20 +255,18 @@ function cargarBotonesMapa() {
 	
 	
 	// BOTÓN TOUR
-	const controlTour = L.Control.extend({
-		options: {
-			position: 'bottomright'
-		},
-		onAdd: function (map) {
+	class controlTour extends Control {
+		static defaultOptions = { position: 'bottomright' };
+		onAdd(map) {
 			// preparo contenedor para el control del tour
-			const container = L.DomUtil.create('div', "leaflet-bar leaflet-control div-tour");
+			const container = DomUtil.create('div', "leaflet-bar leaflet-control div-tour");
 			
 			// link tour
-			const lt = L.DomUtil.create("a", "leaflet-bar-part leaflet-bar-part-single tour", container);
+			const lt = DomUtil.create("a", "leaflet-bar-part leaflet-bar-part-single tour", container);
 			lt.title = getLiteral(dict.tour);
 			lt.href = "#";
 			lt.setAttribute("role", "button");
-			L.DomUtil.create('span', 'bi bi-question-lg', lt);
+			DomUtil.create('span', 'bi bi-question-lg', lt);
 			
 			// listener tour
 			lt.addEventListener('click', function(e) {
@@ -271,63 +276,24 @@ function cargarBotonesMapa() {
 			
 			return container;
 		}
-	});		
+	}		
 	// instancio el control
 	const cbt = new controlTour();
 	// incluyo el control en el mapa
 	Mimapa.addControl(cbt);
 
-	// BOTÓN DESCARGA con Leaflet Draw
-	Layers.editableLayer = new L.FeatureGroup();
-	Mimapa.addLayer(Layers.editableLayer);    
-	const ldo = {
-		position: 'bottomright',
-		draw: {
-			polyline: false,
-			polygon: {
-				allowIntersection: false, // Restricts shapes to simple polygons
-				drawError: {
-					//color: '#e1e100', // Color the shape will turn when intersects
-					message: getLiteral(dict.errorPolygon)
-				},
-				shapeOptions: {
-					//color: '#bada55'
-				}
-			},
-			circle: false, // Turns off this drawing tool
-			rectangle: false,
-			marker: false,
-			circlemarker: false
-		},
-		edit: false
-	};    
-	drawControl = new L.Control.Draw(ldo);
-	Mimapa.addControl(drawControl);
-	Mimapa.on(L.Draw.Event.CREATED, function (e) {
-		// actualizo flag
-		Sesion.poligonero = false;
-		// actualizo aspecto botón (sin pulsar)
+	// BOTÓN DESCARGA: dibujo del polígono (dic-26: control propio, poligono.js, en lugar de Leaflet.Draw)
+	Layers.editableLayer = new FeatureGroup();
+	Mimapa.addLayer(Layers.editableLayer);
+	const botonNormal = () => {
 		document.querySelector(".download").removeAttribute("style");
 		document.querySelector(".download span").removeAttribute("style");
-		// añado el polígono a la capa editable
-		Layers.editableLayer.addLayer(e.layer);		
-		// desde aquí llamo a la descarga de datos
-		prepararDescarga();
-	});
-	// cambio icono polígono
-	document.querySelector(".leaflet-draw-draw-polygon").innerHTML = '<span class="bi bi-cloud-download-fill"></span>';
-	// añado clase inicial "download"
-	document.querySelector(".leaflet-draw-draw-polygon").classList.add("download");
-	// llamo a actualizar las etiquetas de Leaflet Draw
-	actualizarEtiquetasLDraw();
-	// listener botón
-	document.querySelector(".download").addEventListener('click', function(e) {
-		// cojo ref al botón de cancelar
-		//let cancelAnchor = $('ul.leaflet-draw-actions').find('li:eq(2) a');	
-		let cancelAnchor = document.querySelector('ul.leaflet-draw-actions').querySelector('li:nth-child(3) a');
-		// cambio el flag de poligonero
-		Sesion.poligonero = !Sesion.poligonero;	
-		if (Sesion.poligonero) {
+	};
+	drawControl = new PoligonoControl({
+		position: 'bottomright',
+		textos: textosPoligono,
+		alEmpezar: function () {
+			Sesion.poligonero = true;
 			// muestro tostada
 			document.getElementById('mitostadaBody').innerHTML = getLiteral(dict.downloadPolygonToast);
 			const tostada = bootstrap.Toast.getOrCreateInstance(document.getElementById('mitostada'));
@@ -335,31 +301,32 @@ function cargarBotonesMapa() {
 			// actualizo aspecto botón (pulsado)
 			document.querySelector(".download").setAttribute("style", "background-color: #6c757d;");
 			document.querySelector(".download span").setAttribute("style", "color: white;");
-			// pongo listener para que quede bien el flag de poligonero
-			cancelAnchor.addEventListener('click', function(event) {
-				Sesion.poligonero = false;
-				// actualizo aspecto botón (sin pulsar)
-        		document.querySelector(".download").removeAttribute("style");
-    			document.querySelector(".download span").removeAttribute("style");
-    		});
-		}
-		else  // llamo a cancelar
-			cancelAnchor.click();
-	});
-	
-	
-	// BOTÓN CAPAS DEL MAPA
-	const controlBotonLayers = L.Control.extend({
-		options: {
-			position: 'bottomright'
 		},
-		onAdd: function (map) {
+		alTerminar: function (poligono) {
+			Sesion.poligonero = false;
+			botonNormal();
+			// añado el polígono a la capa editable y desde aquí llamo a la descarga de datos
+			Layers.editableLayer.addLayer(poligono);
+			prepararDescarga();
+		},
+		alCancelar: function () {
+			Sesion.poligonero = false;
+			botonNormal();
+		}
+	});
+	Mimapa.addControl(drawControl);
+
+
+	// BOTÓN CAPAS DEL MAPA
+	class controlBotonLayers extends Control {
+		static defaultOptions = { position: 'bottomright' };
+		onAdd(map) {
 			// preparo contenedor para el control de las capas
-			const container = L.DomUtil.create('div', "leaflet-bar leaflet-control btn-toolbar div-layers");
+			const container = DomUtil.create('div', "leaflet-bar leaflet-control btn-toolbar div-layers");
 			container.setAttribute("role", "toolbar");
 			return container;
 		}
-	});
+	}
 	// instancio el control
 	const cbl = new controlBotonLayers();
 	// incluyo el control en el mapa
@@ -526,21 +493,19 @@ function actualizarIdiomaPanel() {
 	ajustarPopupsArboles(Object.keys(Sesion.parcarbPintadas));
 }
 
-// etiquetas Leaflet.Draw
+// textos del control de dibujo del polígono, en el idioma actual
+function textosPoligono() {
+	return {
+		boton: getLiteral(dict.downloadData),
+		terminar: getLiteral(dict.finish), terminarTitulo: getLiteral(dict.finishPolygon),
+		deshacer: getLiteral(dict.deleteLastPoint), deshacerTitulo: getLiteral(dict.deleteLastPointDrawn),
+		cancelar: getLiteral(dict.cancel), cancelarTitulo: getLiteral(dict.cancelPolygon),
+		ayudaEmpezar: getLiteral(dict.startPolygon), ayudaSeguir: getLiteral(dict.contPolygon),
+		ayudaTerminar: getLiteral(dict.endPolygon), error: getLiteral(dict.errorPolygon)
+	};
+}
 function actualizarEtiquetasLDraw() {
-	document.querySelector(".leaflet-draw-draw-polygon").setAttribute("title", getLiteral(dict.downloadData));
-	L.drawLocal.draw.toolbar.actions.text = getLiteral(dict.cancel);
-	L.drawLocal.draw.toolbar.actions.title = getLiteral(dict.cancelPolygon);
-	L.drawLocal.draw.toolbar.finish.text = getLiteral(dict.finish);
-	L.drawLocal.draw.toolbar.finish.title = getLiteral(dict.finishPolygon);
-	L.drawLocal.draw.toolbar.undo.text = getLiteral(dict.deleteLastPoint);
-	L.drawLocal.draw.toolbar.undo.title = getLiteral(dict.deleteLastPointDrawn);
-	L.drawLocal.draw.toolbar.buttons.polygon = getLiteral(dict.downloadData);
-	L.drawLocal.draw.handlers.polygon.tooltip.start = getLiteral(dict.startPolygon);
-	L.drawLocal.draw.handlers.polygon.tooltip.cont = getLiteral(dict.contPolygon);
-	L.drawLocal.draw.handlers.polygon.tooltip.end = getLiteral(dict.endPolygon);
-	L.drawLocal.draw.handlers.polyline.error = getLiteral(dict.errorPolygon);
-	drawControl.options.draw.polygon.drawError.message = getLiteral(dict.errorPolygon);
+	drawControl.actualizarTextos();
 }
 
 export { cargarPanel, cargarBotonesMapa, actualizarIdiomaPanel };

@@ -82,7 +82,7 @@ function updateHTMLtemplates() {
 			<label id="label-ifn2" class="btn btn-outline-secondary px-2" for="ifn2">'+getLiteral(dict.IFN2)+'</label> \
 			<input type="radio" class="btn-check" name="ifnradio" id="ifn3" autocomplete="off"> \
 			<label id="label-ifn3" class="btn btn-outline-secondary px-2" for="ifn3">'+getLiteral(dict.IFN3)+'</label> \
-			<input type="radio" class="btn-check" name="ifnradio" id="ifn4" autocomplete="off" disabled> \
+			<input type="radio" class="btn-check" name="ifnradio" id="ifn4" autocomplete="off"> \
 			<label id="label-ifn4" class="btn btn-outline-secondary px-2" for="ifn4">'+getLiteral(dict.IFN4)+'</label> \
 		</div> \
 		<div id="toggle_lugares" class="btn-group ms-sm-2 ms-1 d-none"> \
@@ -128,7 +128,7 @@ function updateHTMLtemplates() {
 				</button> \
 			</div> \
 			<div> \
-				<button class="btn btn-sm info_taxon {{^info}}d-none{{/info}}" type="button" turi="{{{turi}}}" > \
+				<button class="btn btn-sm info_taxon {{^info}}d-none{{/info}}" type="button" turi="{{{turisel}}}" > \
 					<i class="bi bi-info-circle-fill"></i> \
 				</button> \
 			</div> \
@@ -361,7 +361,7 @@ function updateHTMLtemplates() {
 				<div class="col-sm-7"> \
 		{{/hayimagen}} \
 					{{#resumen}} \
-						<p>{{resumen}}</p> \
+						<p>{{#infoFrom}}<em>{{{infoFrom}}}</em> {{/infoFrom}}{{resumen}}</p> \
 					{{/resumen}} \
 					{{#gbifPage}} \
 						<a href="{{{.}}}" target="_blank" \
@@ -807,6 +807,8 @@ function updateHTMLtemplates() {
 				<label class="btn btn-outline-primary" for="checkIFN2">'+getLiteral(dict.IFN2)+'</label> \
 				<input class="btn-check check-ifn" type="checkbox" value="" id="checkIFN3"> \
 				<label class="btn btn-outline-primary" for="checkIFN3">'+getLiteral(dict.IFN3)+'</label> \
+				<input class="btn-check check-ifn" type="checkbox" value="" id="checkIFN4"> \
+				<label class="btn btn-outline-primary" for="checkIFN4">'+getLiteral(dict.IFN4)+'</label> \
 			</div> \
 			<br><div id="downloadNoIFN"><strong>'+getLiteral(dict.downloadNoIFN)+'</strong></div> \
 			<br> \

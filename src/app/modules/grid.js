@@ -1,5 +1,5 @@
 import config from '../data/config.json';
-import L from 'leaflet';
+import { LatLngBounds } from 'leaflet';
 import { Datos, Sesion } from '../main.js';
 
 /////////////////
@@ -36,7 +36,7 @@ function getGridBounds(grid, z) {
 	// recupero cellSide
 	const cellSide = getCellSide(zoom);
 	// devuelvo objeto bounds en formato Leaflet
-	return L.latLngBounds([
+	return new LatLngBounds([
 			[ grid.cellS * cellSide, // S
 				grid.cellW * cellSide ], // W
 			[ (grid.cellN + 1) * cellSide, // N
@@ -50,7 +50,7 @@ function getCeldaBounds(cellX, cellY, z) {
 	// recupero cellSide
 	const cellSide = getCellSide(zoom);
 	// devuelvo objeto bounds en formato Leaflet
-	return L.latLngBounds([
+	return new LatLngBounds([
 			[ cellY * cellSide, // S
 				cellX * cellSide ], // W
 			[ (cellY + 1) * cellSide, // N
@@ -63,7 +63,7 @@ function getCeldaGridMatrix(cellX, cellY, z, zvalidos) {
 	let bounds = getCeldaBounds(cellX, cellY, z);
 	// para evitar el efecto borde, contraigo ligeramente los bounds (1 por diez mil)
 	const red = (bounds.getEast() - bounds.getWest())/10000;
-	bounds = L.latLngBounds([
+	bounds = new LatLngBounds([
 			[ bounds.getSouth() + red, // S
 				bounds.getWest() + red], // W
 			[ bounds.getNorth() - red, // N

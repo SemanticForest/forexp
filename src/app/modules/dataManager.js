@@ -1,10 +1,8 @@
 import config from '../data/config.json';
 
-import txobj from '../data/taxons.json';
 //import wdquery from '../data/wdquery.json';
 
 import { parse } from 'wkt';
-import { saveAs } from 'file-saver';
 
 import { Datos, Crafts, Sesion } from '../main.js';
 import { lista, val, numIfn, geomToGeoJSON, getCapaMapa, getMapaTesela, normalizarTesela, normalizarInfoSpeciesProvincia, normalizarFichaParcela } from './forestexp.js';
@@ -13,6 +11,7 @@ import { pintarParcelas } from './plots.js';
 import { pintarArboles } from './trees.js';
 import { getAllSubclasses } from './util.js';
 import { getCeldaBounds, getCeldaGridMatrix } from './grid.js';
+import { LatLngBounds } from 'leaflet';
 
 const MAX_HILOS = 8; // número máximo de peticiones a la red o a la Cache API
 
@@ -276,228 +275,99 @@ async function getCodesInfo() {
 // info de todos los taxones
 async function getTaxonsInfo() {
 	// miro si están los taxones en la caché
-	const txurl = config.craftsConfig.api + "/object?id=mistaxones";
+	const txurl = config.craftsConfig.api + "/object?id=mistaxonesfx";
 	await Crafts.getCacheData(txurl).then(data => {
-		// guardo 
-		Datos.taxones = data;		
-    })
-    .catch(async error => {
-  		console.debug("No están los taxones en la caché...");
-  		
-  		// 13/5/2026 debido al problema con Wikidata, leo directamente del fichero
-		//console.time("Carga taxones de fichero");
-		Datos.taxones = txobj;
+		// guardo
+		Datos.taxones = data;
+	})
+	.catch(async error => {
+		console.debug("No están los taxones en la caché...");
+		Datos.taxones = await cargarTaxones();
 		// guardo en la caché
 		Crafts.cacheandoAdhoc(txurl, Datos.taxones);
-		//console.timeEnd("Carga taxones de fichero");
-		
-		
-  		/*
-  		// procesamiento anterior para extraer los datos de los endpoints
-  		// obtengo info de subclases de los taxones a partir de plantae
-		// preparo objeto para la petición a CRAFTS de pares de superclase-subclase a partir de config.txPlantae
-		const qobj = { 'ancestor': config.txPlantae };
-		const datos = await Crafts.getData(config.craftsConfig.querySubclasses, qobj, true); // (NO CACHEABLE)
-		// fue todo bien, inicializo clase de plantae
-		initClass(Datos.taxones, config.txPlantae);
-		// analizo cada fila de los resultados
-		for (let row of datos.results.bindings) {
-			// obtengo datos
-			const supuri = row.sup.value;
-			const suburi = row.sub.value;
-			// inicializo clases
-			initClass(Datos.taxones, supuri);
-			initClass(Datos.taxones, suburi);
-			// guardo subclase
-			Datos.taxones[supuri].subclasses.push(suburi);
-			// guardo superclase
-			Datos.taxones[suburi].superclasses.push(supuri);
+	});
+}
+
+// taxones de forestexp (consultas taxa y taxonSubclasses, servidas como ficheros por la API species de CRAFTS) con la
+// estructura que usa la aplicación: uri, subclasses, superclasses, expuris, superexpuris, indivs[ifn] {count, countALL},
+// scientificName {nolang}, vulgarName [{idioma: nombre}], wikidata, wikipedia {es, en}, extract {es, en}, images
+// (miniaturas de las Wikipedias, con su crédito en imageCredits), wikispecies, gbif e isClass, isFamily, isGenus,
+// isTaxonSet, isSpecies e isTreeSpecies
+async function cargarTaxones() {
+	const [dtx, djer] = await Promise.all([
+		Crafts.getData(config.craftsConfig.queryNopars, { queryName: "taxa" }, true), // no las cacheo (se cachea el resultado)
+		Crafts.getData(config.craftsConfig.queryNopars, { queryName: "taxonSubclasses" }, true)
+	]);
+	const taxones = {};
+	const IDIOMAS = ['es', 'en', 'de', 'fr', 'pt'];
+	const mayus = s => s.charAt(0).toUpperCase() + s.slice(1);
+	for (const row of dtx.results.bindings) {
+		const uri = val(row, 'taxon');
+		const tx = { uri: uri, iri: uri, subclasses: [], superclasses: [], indivs: {} };
+		if (val(row, 'scientificName'))
+			tx.scientificName = { nolang: val(row, 'scientificName') };
+		const vn = IDIOMAS.filter(l => val(row, 'vulgarName' + mayus(l))).map(l => ({ [l]: val(row, 'vulgarName' + mayus(l)) }));
+		if (vn.length > 0)
+			tx.vulgarName = vn;
+		// grupos de especies: la información enciclopédica es la de su taxón de ifnTop (infoFrom), p. ej. el género
+		if (val(row, 'infoFrom'))
+			tx.infoFrom = val(row, 'infoFrom');
+		for (const k of ['wikidata', 'wikispecies', 'gbif']) {
+			if (val(row, k))
+				tx[k] = val(row, k);
 		}
-		// obtengo taxones expandidos
-		let evsuris = Object.keys(Datos.taxones);
-		while(evsuris.length > 0) {
-			let newevsuris = [];
-			for (let suri of evsuris) {
-				// recupero taxon
-				const taxon = Datos.taxones[suri];
-				// obtengo la uri de cualquier subespecie sin expandir
-				const algsubsuri = taxon.subclasses.find(subsuri => Datos.taxones[subsuri].expuris === undefined);
-				// si no está definida, puedo hacer la expansión de uris
-				if (algsubsuri == undefined) {
-					// inicializo con la uri de la propia taxon
-					taxon.expuris = [suri];
-					// y ahora incluimos las de la subclases
-					for (let subsuri of taxon.subclasses)
-						taxon.expuris = [...new Set([...taxon.expuris, ...Datos.taxones[subsuri].expuris])];
-				}
-				else // hay que esperar a la siguiente iteración
-					newevsuris.push(suri);
-			}
-			// actualizo lista de tipos a evaluar
-			evsuris = newevsuris;
-		}
-		// obtengo taxones expandidos superiores
-		evsuris = Object.keys(Datos.taxones);
-		while(evsuris.length > 0) {
-			let newevsuris = [];
-			for (let suri of evsuris) {
-				// recupero taxon
-				const taxon = Datos.taxones[suri];
-				// obtengo la uri de cualquier supertaxon sin expandir
-				const algsupersuri = taxon.superclasses.find(supersuri => Datos.taxones[supersuri].superexpuris === undefined);
-				// si no está definida, puedo hacer la expansión de uris
-				if (algsupersuri == undefined) {
-					// inicializo con la uri de la propia taxon
-					taxon.superexpuris = [suri];
-					// y ahora incluimos las de la superclases
-					for (let supersuri of taxon.superclasses)
-						taxon.superexpuris = [...new Set([...taxon.superexpuris, ...Datos.taxones[supersuri].superexpuris])];
-				}
-				else // hay que esperar a la siguiente iteración
-					newevsuris.push(suri);
-			}			
-			// actualizo lista de tipos a evaluar
-			evsuris = newevsuris;
-		}
-	
-		// obtengo el número de individuos directos de cada especie
-		const suris = Object.keys(Datos.taxones); 
-		// inicializo a 0 el número de individuos por cada versión de inventario
-		for (let suri of suris) {
-			Datos.taxones[ suri ].indivs = {};
-			for (let ifn of config.ifnVersions) 
-				Datos.taxones[suri].indivs[ifn] = { 'count': 0 };		
-		}
-	
-		// extraigo el número de individuos directos de cada taxón con queryCountTreesPerTaxon (para los diferentes ifn)
-		for (let ifn of config.ifnVersions) {		
-			// preparo objeto para la petición a CRAFTS con la versión del ifn
-			const qobj = { 'ifn': ifn };
-			const datos = await Crafts.getData(config.craftsConfig.queryCountTreesPerTaxon, qobj, true); // (NO CACHEABLE)	
-			// analizo fila a fila
-			for (let row of datos.results.bindings) {
-				// obtengo datos
-				const cluri = row.tx.value;
-				const count = Number(row.ntrees.value);
-				// guardo sólo si existe
-				if (Datos.taxones[cluri] != undefined && Datos.taxones[cluri].indivs[ifn] != undefined)
-					Datos.taxones[cluri].indivs[ifn].count = count;
+		tx.images = [];
+		tx.imageCredits = [];
+		for (const l of ['en', 'es']) {
+			const L = mayus(l);
+			if (val(row, 'wikipedia' + L))
+				(tx.wikipedia ??= {})[l] = val(row, 'wikipedia' + L);
+			if (val(row, 'extract' + L))
+				(tx.extract ??= {})[l] = val(row, 'extract' + L);
+			const img = val(row, 'image' + L);
+			if (img && !tx.images.includes(img)) {
+				tx.images.push(img);
+				tx.imageCredits.push({ file: val(row, 'imageFile' + L), license: val(row, 'imageLicense' + L),
+					licenseUrl: val(row, 'imageLicenseUrl' + L), artist: val(row, 'imageArtist' + L) });
 			}
 		}
-		// calculo suma de todos los individuos por edición del ifn (incluyo los de las subclases)
-		for (let suri of suris) {
-			for (let ifn of config.ifnVersions) {
-				let nindivs = Datos.taxones[suri].indivs[ifn].count; // los directos
-				// sumo los individuos de las subclases
-				const suburis = getAllSubclasses(suri, Datos.taxones);
-				for (let suburi of suburis)
-					nindivs += Datos.taxones[suburi].indivs[ifn].count;
-				// guardo la suma de todos
-				Datos.taxones[suri].indivs[ifn].countALL = nindivs;
-			}
+		const rango = val(row, 'rank');
+		if (rango)
+			tx['is' + (rango === 'taxonset' ? 'TaxonSet' : mayus(rango))] = 1;
+		if (val(row, 'isTreeSpecies') === true || val(row, 'isTreeSpecies') === 'true')
+			tx.isTreeSpecies = 1;
+		for (const ifn of config.ifnVersions) {
+			const N = mayus(ifn);
+			tx.indivs[ifn] = { count: Number(val(row, 'numberTrees' + N) || 0), countALL: Number(val(row, 'numberTreesAll' + N) || 0) };
 		}
-	
-		// ahora obtengo la información de cada taxón
-		// para los taxones pendientes hago la llamada a CRAFTS
-		// pero no hago las peticiones en paralelo para no inundar a Wikidata
-	
-		// pido descomponer en objetos para la llamada resources de CRAFTS	
-		const objrs = descomponerCraftsResources('Species', suris);
-		// ya tengo los objetos a pedir, lanzo las peticiones en secuencia a CRAFTS
-		for (const objr of objrs) {
-			// hago la llamada a CRAFTS	y espero resultados (NO CACHEABLE)	
-			let datos = await Crafts.getData(config.craftsConfig.resourcesTemplate, objr, true);
-			// convierto en array si es necesario
-			if (!Array.isArray(datos))
-				datos = [ datos ];
-			// actualizo taxon a taxon
-			for (let dato of datos)
-				Object.assign(Datos.taxones[dato.iri], dato);
+		taxones[uri] = tx;
+	}
+	// jerarquía
+	for (const row of djer.results.bindings) {
+		const sup = val(row, 'sup'), sub = val(row, 'sub');
+		if (taxones[sup] && taxones[sub]) {
+			taxones[sup].subclasses.push(sub);
+			taxones[sub].superclasses.push(sup);
 		}
-		
-		
-		
-  		// 13/5/2026 	NUEVA EXTRACCIÓN DEBIDO A LOS PROBLEMAS CON WIKIDATA
-  		
-		// extracción de las IRIs de Wikidata, ahora trabajaremos con ellas
-		//const wds = [...new Set(
-		//	Object.values(Datos.taxones).map(item => item.wikidata)
-		//)];
-		//const blobwds =  new Blob([JSON.stringify(wds, null, 2)], {type: "text/plain;charset=utf-8"});
-		//saveAs(blobwds, "wds.json");
-		
-		// preparo un objeto con las entidades de Wikidata
-		const wikients = {};
-		// inicialización de opciones
-		const options = {
-			method: 'GET',
-			headers: { 'Content-Type': 'application/json' }
-		};
-		// trabajo con la consulta
-		// tarda bastante porque las peticiones se hacen en secuencia 
-		// (no importa porque sólo lo haremos una vez para preparar el fichero)
-		for (const binding of wdquery.results.bindings) {
-			//console.log(binding.tx.value);			
-			const tx = binding.tx.value;
-			const txobj = {
-				wikipedia : { "en" : binding.wikipediaEN.value },
-				images : []
-			};
-			if (binding.wikipediaES)
-				txobj.wikipedia.es = binding.wikipediaES.value;
-			if (binding.wikispecies)
-				txobj.wikispecies = binding.wikispecies.value;
-			if (binding.gbif)
-				txobj.gbif = binding.gbif.value;
-			// aquí extraigo los datos de la API de wikimedia
-			// inglés
-			const titen = txobj.wikipedia.en.slice(txobj.wikipedia.en.lastIndexOf("/") + 1);
-			const respen = await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/" + titen, options);
-			if (respen.ok) {
-				const datos = await respen.json();
-				if (datos.thumbnail)
-					txobj.images.push(datos.thumbnail.source);
-				if (datos.extract)
-					txobj.extract = { "en" : datos.extract };
-			}
-			// español
-			if (txobj.wikipedia.es) {		
-				const tites = txobj.wikipedia.es.slice(txobj.wikipedia.es.lastIndexOf("/") + 1);
-				const respes = await fetch("https://es.wikipedia.org/api/rest_v1/page/summary/" + tites, options);
-				if (respes.ok) {
-					const datos = await respes.json();
-					if (datos.thumbnail) {
-						// guardo la imagen si no está repetida
-						if (txobj.images.length == 0 || txobj.images[0] !== datos.thumbnail.source)
-							txobj.images.push(datos.thumbnail.source);
-					}
-					if (datos.extract) {
-						if (!txobj.extract)
-							txobj.extract = {};		
-						txobj.extract.es = datos.extract;
-					}
-				}
-			}	
-			// guardo
-			wikients[tx] = txobj;
-		}
-		//console.log(wikients);
-			
-		// consolido los resultados
-		for (const tx in Datos.taxones) {
-			const wdiri = Datos.taxones[tx].wikidata;		
-			if (wdiri !== undefined && wikients[wdiri] !== undefined)
-				Object.assign(Datos.taxones[tx], wikients[wdiri]);
-		}
-		
-		// guardo los taxones
-		const blobtx =  new Blob([JSON.stringify(Datos.taxones, null, 2)], {type: "text/plain;charset=utf-8"});
-		saveAs(blobtx, "taxons.json");		
-		
-		// guardo en la caché		
-		//Crafts.cacheandoAdhoc(txurl, Datos.taxones);
-		*/
-    });	
+	}
+	// taxones expandidos hacia abajo (expuris) y hacia arriba (superexpuris), cada uno con el propio taxón primero
+	const expandir = (uri, rel, campo, vistos = new Set()) => {
+		const tx = taxones[uri];
+		if (tx[campo])
+			return tx[campo];
+		vistos.add(uri);
+		let s = [uri];
+		for (const u of tx[rel])
+			if (!vistos.has(u))
+				s = [...new Set([...s, ...expandir(u, rel, campo, vistos)])];
+		tx[campo] = s;
+		return s;
+	};
+	for (const uri in taxones) {
+		expandir(uri, 'subclasses', 'expuris');
+		expandir(uri, 'superclasses', 'superexpuris');
+	}
+	return taxones;
 }
  
 
@@ -615,7 +485,7 @@ async function getProvincesInfo() {
 								prifn.ends = dato.ends;
 							if (dato.numberPlots != null)
 								prifn.nallplots = dato.numberPlots;
-							// superficie forestal total (en el IFN4 no está por especie)
+							// monte arbolado de la provincia (el total oficial; por especie es una estimación)
 							if (dato.forestSurfaceHa != null)
 								prifn.forestSurfaceTotal = dato.forestSurfaceHa;
 						}
@@ -668,9 +538,9 @@ async function getProvincesInfo() {
 function getCeldasTeselasCandidatas(arriba, ocgm, cz, mapa) {
 	// extraigo las capas del mapa y del COS2018 (que va en las mismas celdas): el rango de zooms con las mismas capas
 	const capas = [getCapaMapa(mapa, cz), getCapaMapa(config.mapaPortugal, cz)].filter(c => c);
-	// en las capas con "areamin" no permito cachear hacia arriba
-	// (de otra manera aberraciones por cambio área mínima)
-	const zini = capas.some(c => c.areamin)? cz : Math.max(...capas.map(c => c.zmin));
+	// dic-26: las consultas ya no llevan área mínima (se filtra al pintar), así que una celda de cualquier zoom de la
+	// misma capa tiene todas sus teselas y se puede cachear hacia arriba y hacia abajo
+	const zini = Math.max(...capas.map(c => c.zmin));
 	// hacia abajo preinicializo al zoom máximo
 	let zfin = Math.min(...capas.map(c => c.zmax));
 	// sólo permito un máximo de 3 niveles para evitar explosión
@@ -694,10 +564,22 @@ function getCeldasTeselasCandidatas(arriba, ocgm, cz, mapa) {
 	}
 	return objc;
 }
-// área mínima de las teselas (m2) en las capas con "areamin" (las de los zooms más bajos)
-function getAreaMinCelda(zoom) {
-	const potencia = Math.pow(4, zoom - 6); // debe ser entre 4 (2D) en vez de 2 (1D)
-	return config.minAreaStep6 / potencia;
+// dic-26: área mínima (m2) para pintar una tesela en las capas con "areamin": la de minAreaPx píxeles en ese zoom y
+// en la latitud del centro del mapa (las más pequeñas no se verían; se consultan igual, pero no se piden ni se pintan)
+// ("areamin" de la capa: true usa config.minAreaPx; un número, esos píxeles)
+function getAreaMinPintar(zoom, pixeles) {
+	const lat = Sesion.estado && Sesion.estado.loc? Sesion.estado.loc.lat : 40;
+	const px = 156543.03392 * Math.cos(lat * Math.PI / 180) / Math.pow(2, zoom); // metros por píxel
+	return (pixeles || config.minAreaPx || 1) * px * px;
+}
+// ¿se pinta la tesela en este zoom? (no en las capas con "areamin" si no llega al área mínima)
+function teselaVisibleEnZoom(tesela, zoom) {
+	if (!tesela || tesela.area == null)
+		return true;
+	const capa = getCapaMapa(tesela.mapa, zoom);
+	if (!capa || !capa.areamin)
+		return true;
+	return tesela.area >= getAreaMinPintar(zoom, typeof capa.areamin === 'number'? capa.areamin : null);
 }
 // consultas de una celda: la del mapa español y, si la celda toca Portugal, la del COS2018
 function getQueriesCeldaTeselas(cellX, cellY, zoom, mapa) {
@@ -708,7 +590,7 @@ function getQueriesCeldaTeselas(cellX, cellY, zoom, mapa) {
 			continue;
 		const cfg = config.mapas[m];
 		// la consulta de Portugal sólo si la celda toca su zona
-		if (cfg.zona && !L.latLngBounds(cfg.zona).intersects(bounds))
+		if (cfg.zona && !new LatLngBounds(cfg.zona).intersects(bounds))
 			continue;
 		const capa = getCapaMapa(m, zoom);
 		if (!capa)
@@ -722,17 +604,11 @@ function getQueriesCeldaTeselas(cellX, cellY, zoom, mapa) {
 			"lngEast": bounds.getEast(),
 			"limit": 10000
 		};
-		if (capa.areamin)
-			qobj.minAreaHa = getAreaMinCelda(zoom) / 10000;
 		qobjs.push({ mapa: m, capa: capa.layer, qobj: qobj });
 	}
 	return qobjs;
 }
 async function discoverPatchesInCell(objcell, sesion) {
-	// área mínima por si tengo que inferir de las celdas de zooms más altos
-	const capaCelda = getCapaMapa(objcell.mapa, objcell.zoom);
-	const areamin = capaCelda && capaCelda.areamin? getAreaMinCelda(objcell.zoom) : null;
-
 	// preinicializo la celda si no existe
 	if (!Datos.celdasTeselas[objcell.et])
 		Datos.celdasTeselas[objcell.et] = { "pending": true };
@@ -754,7 +630,7 @@ async function discoverPatchesInCell(objcell, sesion) {
 		let valida = false;
 		const celdabounds = getCeldaBounds(objcell.cellX, objcell.cellY, objcell.zoom);
 		for (let zona of config.zonasValidas) {
-			const zonabounds = L.latLngBounds(zona);
+			const zonabounds = new LatLngBounds(zona);
 			if (zonabounds.intersects( celdabounds ) )
 				valida = true;
 		}
@@ -802,9 +678,7 @@ async function discoverPatchesInCell(objcell, sesion) {
 						if (bingo) {
 							for (const et of candesp[z]) { // necesito todas las celdas de z
 								for (let turi of Datos.celdasTeselas[et]) {
-									// sólo las que superen el área mínima de tenerlo
-									if (!areamin || Datos.teselas[turi].area >= areamin)
-										turis[turi] = true;
+									turis[turi] = true;
 								}
 							}
 						}
@@ -899,8 +773,11 @@ async function processPatches(idtimeout, objcells, dpcpromises, sesion) {
 	if (idtimeout != sesion.idTimeoutActualizar)
 		return;
 
-	// obtengo las uris de todas las teselas, sin repetir (una tesela puede estar en varias celdas)
-	const allturis = [...new Set(objcells.flatMap(objcell => Datos.celdasTeselas[objcell.et] || []))];
+	// obtengo las uris de todas las teselas, sin repetir (una tesela puede estar en varias celdas),
+	// salvo las que no llegan al área mínima para pintarse en este zoom (no se piden sus datos ni se pintan)
+	const zoomCeldas = objcells.length? objcells[0].zoom : Sesion.zoom;
+	const allturis = [...new Set(objcells.flatMap(objcell => Datos.celdasTeselas[objcell.et] || []))]
+		.filter(turi => teselaVisibleEnZoom(Datos.teselas[turi], zoomCeldas));
 
 	// obtengo las teselas listas y las que no tengo datos
 	const { readyturis, pendturis } = allturis.reduce((acc, turi) => {
@@ -1177,7 +1054,7 @@ async function discoverPlotsInCell(objcell, sesion) {
 		let valida = false;
 		const celdabounds = getCeldaBounds(objcell.cellX, objcell.cellY, objcell.zoom);
 		for (let zona of config.zonasValidas) {
-			const zonabounds = L.latLngBounds(zona);
+			const zonabounds = new LatLngBounds(zona);
 			if (zonabounds.intersects( celdabounds ) )
 				valida = true;
 		}
@@ -1496,6 +1373,23 @@ async function getPlotinfo(piri, ifn, logUrls) {
 				console.warn("Sin nombre del municipio " + pinfo.municipality, err);
 			}
 		}
+		// IFN4: el uso del suelo es el de la tesela del MFE25 en la que cae la parcela
+		if (ifn === 'ifn4' && !pinfo.landUse && pinfo.landUseLevel1 == null) { // sin niveles de uso en la parcela
+			try {
+				const dt = await Crafts.getData(config.craftsConfig.queryPatchesOfPlots, { queryName: "patchesOfPlotsMfe25", plots: [piri] });
+				const tes = dt.results.bindings.map(row => val(row, 'patch')).find(t => t);
+				if (tes) {
+					let pt = await Crafts.getData(config.craftsConfig.resourceTemplate, { id: "PatchMfe25", iri: tes });
+					pt = Array.isArray(pt)? pt[0] : pt;
+					if (pt && pt.use) {
+						pinfo.landUse = Array.isArray(pt.use)? pt.use[0] : pt.use;
+						pinfo.landUseSource = 'MFE25';
+					}
+				}
+			} catch(err) {
+				console.warn("Sin uso del MFE25 para " + piri, err);
+			}
+		}
 		normalizarFichaParcela(pinfo);
 		Datos.parcinfos[piri] = pinfo;
 		if (logUrls)
@@ -1507,4 +1401,4 @@ async function getPlotinfo(piri, ifn, logUrls) {
 }
 
 export { getUsesInfo, getCodesInfo, getTaxonsInfo, getProvincesInfo, discoverPatchesInCell, processPatches, 
-	discoverPlotsInCell, getPlotinfo };
+	discoverPlotsInCell, getPlotinfo, getAreaMinPintar, teselaVisibleEnZoom };

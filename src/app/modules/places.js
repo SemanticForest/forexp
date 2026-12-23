@@ -9,6 +9,7 @@ import { sugeLugaresTemplate } from '../data/htmlTemplates.js';
 import { getIconoLugar } from './icons.js';
 import { getLiteral } from './util.js';
 import { sendEvent } from './events.js';
+import { Marker } from 'leaflet';
 
 ///////////////////////////////////////////////
 // RENDER DEL BOTÓN Y CAJETÍN DE BUSCAR LUGARES
@@ -144,7 +145,7 @@ function seleccionarLugar(lugar) {
 	// coordenadas
 	const coords = [lugar.latitude, lugar.longitude];
 	// pongo marcador
-	Sesion.lugarmarker = L.marker(coords, {icon: getIconoLugar()})
+	Sesion.lugarmarker = new Marker(coords, {icon: getIconoLugar()})
 		.bindTooltip(tooltip)
 		.addTo(Mimapa);
 		

@@ -2,7 +2,7 @@ import config from '../data/config.json';
 import dict from '../data/dictionary.json';
 
 import Mustache from 'mustache';
-import L from 'leaflet';
+import { Marker, Circle } from 'leaflet';
 
 import { Sesion, Datos, Layers } from '../main.js';
 import { getMoreSpecificTaxon, getTaxonLabel } from './taxons.js';
@@ -65,19 +65,19 @@ function pintarArboles(puris) {
 		// creo los 4 círculos y les incluyo un popup con el texto anterior
 		const opacint = Sesion.estado.mapType === config.mapConfig.mapType[0]? 0.5 : 0.2;
 		const opacext = Sesion.estado.mapType === config.mapConfig.mapType[0]? 0.3 : 0.1;		
-		Sesion.parcarbPintadas[plot.iri].push( L.circle([plot.lat, plot.lng], 
+		Sesion.parcarbPintadas[plot.iri].push( new Circle([plot.lat, plot.lng], 
 				{color: config.colores[config.colcircplotind][imax-6], weight: 1, radius: config.radioParcelaN3, fillOpacity: opacint})
 			.bindPopup(texto, {maxWidth: 800})
 			.addTo(Layers.arbs) );
-		Sesion.parcarbPintadas[plot.iri].push( L.circle([plot.lat, plot.lng], 
+		Sesion.parcarbPintadas[plot.iri].push( new Circle([plot.lat, plot.lng], 
 				{color: config.colores[config.colcircplotind][imax-4], weight: 1, radius: config.radioParcelaN2, fillOpacity: opacext})
 			.bindPopup(texto, {maxWidth: 800})
 			.addTo(Layers.arbs) );
-		Sesion.parcarbPintadas[plot.iri].push( L.circle([plot.lat, plot.lng], 
+		Sesion.parcarbPintadas[plot.iri].push( new Circle([plot.lat, plot.lng], 
 				{color: config.colores[config.colcircplotind][imax-2], weight: 1, radius: config.radioParcelaN1, fillOpacity: opacext})
 			.bindPopup(texto, {maxWidth: 800})
 			.addTo(Layers.arbs) );
-		Sesion.parcarbPintadas[plot.iri].push( L.circle([plot.lat, plot.lng], 
+		Sesion.parcarbPintadas[plot.iri].push( new Circle([plot.lat, plot.lng], 
 				{color: config.colores[config.colcircplotind][imax], weight: 1, radius: config.radioParcelaN0, fillOpacity: opacext})
 			.bindPopup(texto, {maxWidth: 800})
 			.addTo(Layers.arbs) );
@@ -91,7 +91,7 @@ function pintarArboles(puris) {
 				// obtengo su icono
 				const ticon = getIconoArbol(arb);
 				// pinto y guardo el marcador del árbol
-				Sesion.arbPintados[arburi] = L.marker([arb.lat, arb.lng], {icon: ticon})
+				Sesion.arbPintados[arburi] = new Marker([arb.lat, arb.lng], {icon: ticon})
 					.bindPopup(popupArbol(arb))
 					.addTo(Layers.arbs);
 			}

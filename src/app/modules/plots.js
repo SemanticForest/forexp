@@ -3,12 +3,13 @@ import dict from '../data/dictionary.json';
 import { plotPopupTemplate } from '../data/htmlTemplates.js';
 
 import Mustache from 'mustache';
-import L from './leaflet.circle-sector.js';
+import { Circle } from './leaflet.circle-sector.js';
 
 import { Sesion, Datos, Layers } from '../main.js';
 import { Mimapa } from './map.js';
 import { sumMeasureTaxon, sumPropInfoTaxon, getTaxonLabel } from './taxons.js';
 import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang, applyPrefix } from './util.js';
+import { LatLng } from 'leaflet';
 
 // colores parcelas
 function pasaFiltroParcela(plot, tx) {
@@ -139,7 +140,7 @@ function pintarParcelas(puris) {
 		// sólo pintamos si no estaba la parcela en la capa
 		if (!Sesion.parPintadas[puri]) {
 			const plot = Datos.parcelas[puri];
-			const pcentro = L.latLng(plot.lat, plot.lng);
+			const pcentro = new LatLng(plot.lat, plot.lng);
 			const { colext, colint } = colorParcela(plot);
 			//const colint = colorParcela(plot, false);
 			//const colext = colorParcela(plot, true);
@@ -149,7 +150,7 @@ function pintarParcelas(puris) {
 				Sesion.parPintadasMulti[plot.iri] = [colext, getColorMix(colint)];
 				if (modomono) { // en modo mono...
 					// creo círculo y lo guardo, lo añado al layer group y pongo popup
-					Sesion.parPintadas[plot.iri] = L.circle(pcentro, {color: Sesion.parPintadasMulti[plot.iri][0], 
+					Sesion.parPintadas[plot.iri] = new Circle(pcentro, {color: Sesion.parPintadasMulti[plot.iri][0], 
 							weight: 2, fillColor: Sesion.parPintadasMulti[plot.iri][1],
 							fillOpacity: 0.75, radius: Sesion.radioParPintadas})
 						.bindPopup(popupParcela(plot), {maxWidth: 800})
@@ -162,7 +163,7 @@ function pintarParcelas(puris) {
 					Sesion.parPintadas[plot.iri] = [];
 					for (let ind=0; ind<colint.length; ind++) {
 						Sesion.parPintadas[plot.iri].push(
-							L.circle(pcentro, {color: colext, weight: 2, fillColor: colint[ind],
+							new Circle(pcentro, {color: colext, weight: 2, fillColor: colint[ind],
 									fillOpacity: 0.75, radius: Sesion.radioParPintadas, startAngle: grados*ind, endAngle: grados*(ind+1)})
 								.bindPopup(popupParcela(plot), {maxWidth: 800})
 								//.on('dblclick ', function(e) { Mimapa.setView([plot.lat, plot.lng], config.zArbol + 2); }) // añado aquí también handler de dblclick 	
@@ -173,7 +174,7 @@ function pintarParcelas(puris) {
 			}
 			else { // sólo un color
 				// creo círculo y lo guardo, lo añado al layer group y pongo popup
-				Sesion.parPintadas[plot.iri] = L.circle(pcentro, {color: colext, weight: 2, fillColor: colint,
+				Sesion.parPintadas[plot.iri] = new Circle(pcentro, {color: colext, weight: 2, fillColor: colint,
 						fillOpacity: 0.75, radius: Sesion.radioParPintadas})
 					.bindPopup(popupParcela(plot), {maxWidth: 800})
 					//.on('dblclick ', function(e) { Mimapa.setView([plot.lat, plot.lng], config.zArbol + 2); }) // añado aquí también handler de dblclick 	

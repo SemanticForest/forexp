@@ -1,18 +1,20 @@
 import config from '../data/config.json';
 import dict from '../data/dictionary.json';
 import { patchPopupTemplate } from '../data/htmlTemplates.js';
+import fechasMapas from '../data/fechasMapas.json';
 
 import Mustache from 'mustache';
 
 import { Sesion, Datos, Layers } from '../main.js';
 import { Mimapa } from './map.js';
-import { correspondenciaTaxonMulti, correspondenciaTaxon, getTaxonLabel } from './taxons.js';
+import { correspondenciaTaxon, taxaMapa, getTaxonLabel, conjuntoExpuris, conjuntoCorrespondencia } from './taxons.js';
 import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang, applyPrefix } from './util.js';
+import { GeoJSON } from 'leaflet';
 
 // TESELAS
 function inicializarTeselas() {
 	// devuelvo la capa GEOJSON para las teselas
-	return L.geoJson(null, {
+	return new GeoJSON(null, {
 		// registro la capa de Leaflet de cada tesela en cuanto se crea
 		onEachFeature: function(feature, layer) {
 			Sesion.tesPintadas[feature.properties.iri] = layer;
@@ -24,7 +26,6 @@ function inicializarTeselas() {
 					weight: 0.4, // 0.3,
 					opacity: 1,
 					color: config.colores[config.coltesimpind][1],
-					dashArray: '1',
 					fillOpacity: 0.05 // 0.1
 				};
 			else {
@@ -35,13 +36,13 @@ function inicializarTeselas() {
 					weight: 0.5,
 					opacity: 1,
 					color: colorTesela(otes, true), // color de borde
-					dashArray: '1',
 					fillOpacity: 0.3
 				};
 			}
 		}
 	}).addTo(Mimapa);
 }
+// dic-26: las expuris se miran en un Set (conjuntoExpuris, de taxons.js): con includes, pintar con un taxón grande era muy lento
 function colorTesela(tesela, esBorde) {
 	// capa satélite (por el cambio de color desde taxon)
 	if (Sesion.estado.mapType === config.mapConfig.mapType[1]) // capa satélite
@@ -86,15 +87,16 @@ function colorTesela(tesela, esBorde) {
 				const tx = Sesion.taxones[ind];
 				// calculo porcentaje de cada taxón filtrado para la tesela				
 				let porc = 0;
-				// HAY QUE TENER EN CUENTA QUE EL MFE Y EL COS ESTÁN ANOTADOS CON TX DEL IFN3
-				// debido a esto tengo que convertir los taxones expuris de tx al ifn3
-				const txexpurisifn3 = Sesion.taxonesCorrExpuris[ind];
+				// cada mapa está anotado con los taxones de su inventario (MCA: IFN2; MFE50 y COS: IFN3; MFE25: IFN4): uso la
+				// correspondencia de las expuris de tx con ese inventario
+				const corr = Sesion.taxonesCorrExpuris[ind] || {};
+				const txexpuris = conjuntoExpuris(corr[taxaMapa(tesela.mapa)]);
 				//const txexpurisifn3 = corrtxmulti? corrtxmulti[ind] : correspondenciaTaxonMulti(Datos.taxones[tx].expuris, "ifn3");
 				if (tesela.infoSpecies) { // caso español, analizo especies de la tesela
 					const infosar = Array.isArray(tesela.infoSpecies)? tesela.infoSpecies : [ tesela.infoSpecies ];
 					for (let is of infosar) {
 						// si hay coincidencia con la especie filtrada, adentro
-						if (txexpurisifn3.includes(is.species)) {
+						if (txexpuris.has(is.species)) {
 							if (esBorde) { // si es borde...
 								cols.push(config.colores[Sesion.taxonesColores[ind]][nivBorde]);
 								break;
@@ -111,7 +113,7 @@ function colorTesela(tesela, esBorde) {
 						if (Datos.usos[isoil.soilUse] && Datos.usos[isoil.soilUse].species) {
 							const spa = Array.isArray(Datos.usos[isoil.soilUse].species)? Datos.usos[isoil.soilUse].species : [Datos.usos[isoil.soilUse].species];
 							// si hay coincidencia con la especie filtrada, adentro
-							if (txexpurisifn3.find(txuri => spa.includes(txuri))) {
+							if (spa.some(sp => txexpuris.has(sp))) {
 								if (esBorde) { // si es borde...
 									cols.push(config.colores[Sesion.taxonesColores[ind]][nivBorde]);
 									break;
@@ -126,7 +128,7 @@ function colorTesela(tesela, esBorde) {
 					for (let tuso of tesusos) {
 						if (Datos.usos[tuso] && Datos.usos[tuso].species) {
 							const spa = Array.isArray(Datos.usos[tuso].species)? Datos.usos[tuso].species : [ Datos.usos[tuso].species ];
-							if (txexpurisifn3.find(txuri => spa.includes(txuri))) {
+							if (spa.some(sp => txexpuris.has(sp))) {
 								if (esBorde) { // si es borde...
 									cols.push(config.colores[Sesion.taxonesColores[ind]][nivBorde]);
 									break;
@@ -151,7 +153,7 @@ function colorTesela(tesela, esBorde) {
 		ind1 = esBorde? nivBorde : 5;
 	}
 	else if (config.grassuse && Datos.usos[config.grassuse] && Datos.usos[config.grassuse].expuris.find(uuri => tesusos.includes(uuri))) { // pastos
-		ind0 = config.coltespasind; // lima (color homogéneo de los pastos de todos los mapas)
+		ind0 = config.coltespasind; // teal (color homogéneo de los pastos de todos los mapas)
 		ind1 = esBorde? nivBorde : nivNormal;
 	}
 	else if (Datos.usos[config.treelessuse].expuris.find(uuri => tesusos.includes(uuri))) { // uso sin árboles
@@ -168,6 +170,27 @@ function colorTesela(tesela, esBorde) {
 	// devuelvo color
 	return config.colores[ind0][ind1];
 }
+// dic-26: para agrupar los usos de la vista general (L3)
+// uso forestal (monte arbolado o desarbolado, pastos incluidos)
+function usoForestal(uuri) {
+	return [config.forestuse, config.treelessuse].some(t => Datos.usos[t] && Datos.usos[t].expuris.includes(uuri));
+}
+// grupo de un uso: su antecesor del mismo esquema en el nivel config.nivelGrupoUsos[esquema] (1, la raíz del esquema, por omisión):
+// Clas111 -> Clas11 «Monte arbolado» (MFE25), Use111 -> Use110 (MFE50), Use5111 -> Use5110 «Bosques de frondosas» (COS2018, nivel 3); el propio uso si
+// no tiene antecesores en su esquema (MCA)
+function grupoUso(uuri) {
+	const esquema = Datos.usos[uuri].scheme;
+	const cadena = [uuri];
+	for (;;) {
+		const u = Datos.usos[cadena[cadena.length - 1]];
+		const p = u.superclasses.find(s => Datos.usos[s] && Datos.usos[s].scheme === esquema);
+		if (p === undefined || cadena.includes(p))
+			break;
+		cadena.push(p);
+	}
+	const nivel = (config.nivelGrupoUsos && config.nivelGrupoUsos[esquema]) || 1;
+	return cadena[Math.max(cadena.length - nivel, 0)];
+}
 function popupTesela(tesela) {
 	// preparo plantilla para el mustache
 	let patchtemp = {};
@@ -175,22 +198,29 @@ function popupTesela(tesela) {
 
 	// preparo texto del popup para todas las teselas
 	const prtiri = applyPrefix(tesela.iri,  config.prefixes);
-	const prid = uriToLiteral(tesela.iri);
+	// dic-26: sin el prefijo de la IRI («patch-», «original-», «cos2018-»): «Tesela L3-14-20003660»
+	const prid = uriToLiteral(tesela.iri).replace(/^(patch|original|cos2018)-/, '');
 	patchtemp.patch = getLiteral(dict.patch) + ' ' + prid;
 	
 	// fuente
 	const mapa = tesela.mapa || (prtiri.startsWith("pcos")? config.mapaPortugal : "mfe50");
 	patchtemp.source = mapa === config.mapaPortugal? getLiteral(dict.sourcecos2018)
 		: getLiteral(dict["source" + mapa] || dict.sourcemfe50);
+	// dic-26: fecha de la toma de datos del mapa: la de la provincia de la tesela (la del identificador: 31-1002, L3-08-…) o
+	// de su comunidad si se conoce; si no, el periodo en que se hizo el mapa (data/fechasMapas.json)
+	const fm = fechasMapas[mapa];
+	if (fm) {
+		const cod = (prid.match(/^(?:L[23]-)?(\d{1,2})-\d/) || [])[1];
+		const fecha = (cod && fm.provincias && fm.provincias[cod.padStart(2, '0')]) || fm.todas;
+		if (fecha)
+			patchtemp.dataCapture = getLiteral(fm.tipo === 'publicacion'? dict.publishedIn : dict.dataCapture) + ' ' + fecha;
+	}
 	
 	// obtengo etiqueta provincia y fecha toma de datos
 	if (tesela.province && Datos.provs[tesela.province]) {
 		// etiqueta
 		if (Datos.provs[tesela.province].label)
 			patchtemp.prov = getLiteral(dict.provinceof) + ' ' + getLiteral(Datos.provs[tesela.province].label);
-		// fecha
-		if (Datos.provs[tesela.province].mfeSourceDate) 
-			patchtemp.dataCapture = getLiteral(dict.dataCapture) + ' ' + getDate(Datos.provs[tesela.province].mfeSourceDate);		
 	}
 	// área
 	patchtemp.area = getLiteral(dict.area)+": "+Number((tesela.area/10000).toFixed(2)).toLocaleString(getPreferredLang())+"ha";
@@ -203,6 +233,7 @@ function popupTesela(tesela) {
 		for (let isoil of infosoilar) {
 			if (Datos.usos[isoil.soilUse]) {
 				let etuso = getLiteral(Datos.usos[isoil.soilUse].label);
+				let destacado = false; // uso con alguno de los taxones seleccionados (no se agrupa en la vista general)
 								
 				// si hay taxones seleccionados y coincide con el uso, reformateo etuso
 				if (Sesion.taxones.length > 0) {
@@ -210,12 +241,13 @@ function popupTesela(tesela) {
 					for (let tx of Sesion.taxones) {
 						if (Datos.usos[isoil.soilUse].species) {
 							const spa = Array.isArray(Datos.usos[isoil.soilUse].species)? Datos.usos[isoil.soilUse].species : [Datos.usos[isoil.soilUse].species];							
-							if (Datos.taxones[tx].expuris.find(txuri => spa.includes(txuri)))
+							if (spa.some(sp => conjuntoExpuris(Datos.taxones[tx].expuris).has(sp)))
 								incs.push(tx); // adentro
 						}
 					}
 					// formateo las coincidencias en las listas expandidas de especies
 					if (incs.length > 0) {
+						destacado = true;
 						etuso += ' ('
 						for (let espuri2 of incs) {
 							// incluyo nombre especie 2
@@ -233,6 +265,8 @@ function popupTesela(tesela) {
 				let fila = {
 					porc: isoil.percOccupation,
 					texto: "<br> - " + etuso + ": " + vtexto,
+					uso: isoil.soilUse,
+					destacado: destacado,
 				}
 				// incluyo fila
 				filas.push(fila);
@@ -243,6 +277,51 @@ function popupTesela(tesela) {
 			patchtemp.soilUses = [];
 			// ordeno filas por porcentaje
 			filas = filas.sort((a, b) => b.porc - a.porc);
+			// dic-26: en las teselas agregadas (L2 y L3) los usos de menos del 10% (salvo el principal y los de los taxones
+			// seleccionados) van en dos filas como mucho: los de monte (arbolado y desarbolado) juntos, como «Monte» o, si son
+			// todos del mismo uso de segundo nivel, con ese (Monte arbolado...); y los demás, con su uso de ILU de nivel superior
+			// («Terreno agrícola», «Terreno agrícola y territorios artificiales») o, si son de más de dos, «Otros usos». Un solo
+			// uso se queda como está
+			if (/^L[23]-/.test(prid) && filas.length > 3) {
+				const resto = filas.filter((f, i) => i > 0 && f.porc < 10 && !f.destacado);
+				filas = filas.filter(f => !resto.includes(f));
+				const rango = porc => {
+					const vinf = 10*Math.floor(porc/10), vsup = 10*Math.ceil(porc/10);
+					return vinf == vsup? vsup + "%" : vinf + "-" + vsup + "%";
+				};
+				const minus = t => t.charAt(0).toLowerCase() + t.slice(1);
+				const fila = (texto, fs) => ({ porc: fs.reduce((acc, f) => acc + f.porc, 0),
+					texto: "<br> - " + texto + ": " + rango(fs.reduce((acc, f) => acc + f.porc, 0)) });
+				const nUsos = (fs, otros) => getLiteral(otros? dict.otherNUses : dict.nUses).replace('{n}', fs.length);
+				const nuevas = [];
+				// monte
+				const monte = resto.filter(f => usoForestal(f.uso));
+				if (monte.length == 1)
+					nuevas.push(monte[0]);
+				else if (monte.length > 1) {
+					const grupos = new Set(monte.map(f => grupoUso(f.uso)));
+					const g = grupos.size == 1? [...grupos][0] : null;
+					// «otros n usos» si ya se lista aparte algún uso del mismo conjunto
+					const yaHay = filas.some(f => f.uso && usoForestal(f.uso) && (g === null || grupoUso(f.uso) === g));
+					const etiqueta = g !== null? getLiteral(Datos.usos[g].label) : firstUppercase(getLiteral(dict.forestLandMonte));
+					nuevas.push(fila(etiqueta + " (" + nUsos(monte, yaHay) + ")", monte));
+				}
+				// el resto
+				const otros = resto.filter(f => !usoForestal(f.uso));
+				if (otros.length == 1)
+					nuevas.push(otros[0]);
+				else if (otros.length > 1) {
+					const tops = [...new Set(otros.map(f => Datos.usos[f.uso].top).filter(t => t && Datos.usos[t]))];
+					let etiqueta;
+					if (tops.length == 1 || tops.length == 2)
+						etiqueta = tops.map((t, k) => k == 0? getLiteral(Datos.usos[t].label) : minus(getLiteral(Datos.usos[t].label)))
+							.join(' ' + getLiteral(dict.and) + ' ') + " (" + nUsos(otros, false) + ")";
+					else
+						etiqueta = firstUppercase(getLiteral(dict.otherUses)) + " (" + otros.length + ")";
+					nuevas.push(fila(etiqueta, otros));
+				}
+				filas = filas.concat(nuevas.sort((a, b) => b.porc - a.porc)); // las agrupadas, detrás
+			}
 			for (let fila of filas)
 				patchtemp.soilUses.push(fila.texto);
 		}
@@ -257,7 +336,7 @@ function popupTesela(tesela) {
 				for (let tx of Sesion.taxones) {
 					if (Datos.usos[uuri].species != undefined) {
 						const spa = Array.isArray(Datos.usos[uuri].species)? Datos.usos[uuri].species : [Datos.usos[uuri].species];
-						if (Datos.taxones[tx].expuris.find(txuri => spa.includes(txuri)))
+						if (spa.some(sp => conjuntoExpuris(Datos.taxones[tx].expuris).has(sp)))
 							incs.push(tx); // adentro				
 					}
 				}
@@ -296,10 +375,11 @@ function popupTesela(tesela) {
 				if (Sesion.taxones.length > 0) {
 					let incs = [];
 					for (let tx of Sesion.taxones) {
-						// REHAGO POR EL TEMA DE QUE EL MFE ESTÁ ANOTADO CON TX DEL IFN3					
-						if (is.species === correspondenciaTaxon(tx, "ifn3")) // coincidencia!
+						// el mapa está anotado con los taxones de su inventario
+						const txm = taxaMapa(tesela.mapa);
+						if (is.species === correspondenciaTaxon(tx, txm)) // coincidencia!
 							nesp = '<strong>' + nesp + '</strong>';
-						else if (correspondenciaTaxonMulti(Datos.taxones[tx].expuris, "ifn3").includes(is.species))
+						else if (conjuntoCorrespondencia(tx, txm).has(is.species))
 							incs.push(tx);			
 					}
 					// formateo las coincidencias en las listas expandidas de especies
@@ -317,13 +397,13 @@ function popupTesela(tesela) {
 				// preparo fila				
 				const vinf = 10*Math.floor(is.percOccupation/10);
 				const vsup = 10*Math.ceil(is.percOccupation/10);
-				let vtexto = vinf == vsup? vsup + "%" : vinf + "-" + vsup + "%";
+				let vtexto = is.sinPorcentaje? "" : (vinf == vsup? vsup + "%" : vinf + "-" + vsup + "%");
 				// 2024-6 incluyo devStage
 				if (is.devStage)
 					vtexto += " (" + getLiteral(is.devStage).toLowerCase() + ")";
 				let fila = {
 					porc: is.percOccupation,
-					texto: "<br> - " + nesp + ": " + vtexto,
+					texto: "<br> - " + nesp + (vtexto? ": " + vtexto : ""),
 				}
 				// incluyo fila
 				filas.push(fila);
@@ -450,12 +530,12 @@ function ajustarPopupsTeselas(turis, todas) {
 		// el DataManager precalcula si la tesela es forestal
 		if (Sesion.tesPintadas[turi] && typeof Sesion.tesPintadas[turi] === 'object'  && Datos.teselas[turi]) {
 			if (todas || Datos.teselas[turi].forestal) {
-				if (Sesion.tesPintadas[turi].getPopup())
-					Sesion.tesPopupsRegenerar[turi] = true; // sólo marco las teselas que requieren regenerar el popup
-				else {
+				// dic-26: el contenido del popup es una función, que Leaflet llama cada vez que se abre: así no se genera el
+				// HTML de miles de popups al pintar (con un taxón seleccionado era lo más lento) y nunca queda desfasado (con
+				// otro taxón, idioma o nombre científico), sin tener que regenerarlo
+				if (!Sesion.tesPintadas[turi].getPopup()) {
 					// pongo popup hago realce
-					const texto = popupTesela(Datos.teselas[turi]);
-					Sesion.tesPintadas[turi].bindPopup(texto)
+					Sesion.tesPintadas[turi].bindPopup(() => Datos.teselas[turi]? popupTesela(Datos.teselas[turi]) : '')
 						.on({
 							popupopen: function(e) { // realce
 								let layer = e.target;

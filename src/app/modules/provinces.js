@@ -8,6 +8,7 @@ import { Sesion, Datos, Layers } from '../main.js';
 import { Mimapa } from './map.js';
 import { sumPropInfoTaxon, getTaxonLabel, correspondenciaTaxonMulti } from './taxons.js';
 import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang } from './util.js';
+import { GeoJSON, DomEvent } from 'leaflet';
 
 
 let featprovs; // aquí guardo las features de las provincias (ver cargarProvincias)
@@ -15,7 +16,7 @@ let provspintadas = false;
 
 function inicializarProvincias() {
 	// devuelvo la capa GEOJSON para las provincias
-	return L.geoJson(null, {
+	return new GeoJSON(null, {
 		style: estiloProvincia,
 		onEachFeature: enCadaProvincia
 	}).addTo(Mimapa);
@@ -103,7 +104,7 @@ function quitarRealceProvincia(e) {
 }/*
 function zoomProvincia(e) {
 	Map.fitBounds(e.target.getBounds());
-	L.DomEvent.stopPropagation(e); // para que el mapa no haga doubleClickZoom 
+	DomEvent.stopPropagation(e); // para que el mapa no haga doubleClickZoom 
 }*/
 function enCadaProvincia(feature, layer) {
 	// pongo popup
@@ -112,8 +113,8 @@ function enCadaProvincia(feature, layer) {
 		.on({
 			popupopen: realceProvincia,
 			popupclose: quitarRealceProvincia,
-    	    mouseover: realceProvincia,
-	        mouseout: quitarRealceProvincia
+    	    pointerover: realceProvincia,
+	        pointerout: quitarRealceProvincia
 		});
 }
 function popupProvincia(feature) {
@@ -163,7 +164,10 @@ function popupProvincia(feature) {
 			objs.push( { "prop" : "volumeFirewood", "head" : getLiteral(dict.volumefirewoodM3) } );
 		}
 		if (!feature.properties.isPortuguese)// && ifn ==="ifn3")
-			objs.push( { "prop" : "forestSurface", "head" : getLiteral(dict.forestSurfaceHa) } );
+			// en el IFN3 y el IFN4 la superficie por especie es una estimación (dic-26): lo indico con un asterisco y su explicación
+			objs.push( { "prop" : "forestSurface", "head" : getLiteral(dict.forestSurfaceHa)
+				+ ((ifn === "ifn3" || ifn === "ifn4") && Sesion.taxones.length > 0?
+					' <span class="text-decoration-underline" style="cursor: help;" title="' + getLiteral(dict.forestSurfaceEstimate) + '">*</span>' : '') } );
 		// itero
 		for (let obj of objs) {
 			let row = {};
@@ -171,9 +175,13 @@ function popupProvincia(feature) {
 			row.els = [];
 			// suma total (con redondeo)
 			let sumtotal = Math.round(sumPropInfoTaxon(infosar, obj.prop, config.treeUri));
-			// el IFN4 da la superficie forestal de la provincia, no por especie
-			if (obj.prop === "forestSurface" && sumtotal == 0 && prprops[ifn] && prprops[ifn].forestSurfaceTotal)
+			// superficie forestal oficial de la provincia (forestSurfaceHa de ProvinceIfn2/3/4): es el total (en el IFN4, la
+			// suma de las especies, estimadas, queda algo por debajo; ver IFN4/INCIDENCIAS.md, secciones 9 y 14)
+			if (obj.prop === "forestSurface" && prprops[ifn] && prprops[ifn].forestSurfaceTotal)
 				sumtotal = Math.round(prprops[ifn].forestSurfaceTotal);
+			// sin superficie (p. ej. el IFN2 de las provincias sin total en la tabla 901): no pongo la fila
+			if (obj.prop === "forestSurface" && sumtotal == 0)
+				continue;
 			// taxones seleccionados (si los hay)
 			for (let tx of Sesion.taxones) {
 				// obtengo suma de la especies

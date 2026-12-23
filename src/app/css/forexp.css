@@ -104,13 +104,65 @@ estén por debajo del card de .mitarjeta*/
   }
 }
 
-/* elimino el icono por defecto de dibujar polígono de Leaflet.Draw */
-.leaflet-draw-toolbar a {
-  background-image: none !important; /* Removes the background image (icon) */
+/* dic-26: control de dibujo del polígono de descarga (poligono.js, en lugar de Leaflet.Draw), con el aspecto de Leaflet.Draw */
+.div-poligono {
+  position: relative;
 }
-/* reajusto margen de las acciones de Leaflet.Draw por poner botones más grandes */
-.leaflet-draw-actions {
-  right: 42px !important;
+.poligono-acciones {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  position: absolute;
+  top: 0;
+  right: 44px; /* a la izquierda del botón (40 px y su borde) */
+  height: 100%;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.poligono-acciones.d-none {
+  display: none !important;
+}
+.poligono-acciones li {
+  display: inline-block;
+  margin: 0;
+}
+.poligono-acciones a {
+  display: inline-block;
+  background-color: #919187;
+  border-left: 1px solid #aaa;
+  color: #fff;
+  font-size: 11px;
+  line-height: 30px;
+  height: 30px;
+  padding: 0 10px;
+  text-decoration: none;
+}
+.poligono-acciones li:first-child a {
+  border-left: none;
+  border-radius: 4px 0 0 4px;
+}
+.poligono-acciones li:last-child a {
+  border-radius: 0 4px 4px 0;
+}
+.poligono-acciones a:hover {
+  background-color: #a0a098;
+}
+.poligono-captura {
+  cursor: crosshair;
+}
+.leaflet-tooltip.poligono-ayuda {
+  background: rgba(0, 0, 0, 0.6);
+  border: none;
+  color: #fff;
+  font-size: 12px;
+  box-shadow: none;
+}
+.leaflet-tooltip.poligono-ayuda.poligono-error {
+  background: #b94a48;
+}
+.leaflet-tooltip-right.poligono-ayuda::before {
+  border-right-color: transparent;
 }
 
 /* línea vertical del control de la configuración del mapa */

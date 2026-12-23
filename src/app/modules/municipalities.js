@@ -8,6 +8,7 @@ import { Sesion, Datos, Layers } from '../main.js';
 import { Mimapa } from './map.js';
 import { numArbsTaxon, sumPropInfoTaxon } from './taxons.js';
 import { getLiteral, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang } from './util.js';
+import { GeoJSON } from 'leaflet';
 
 
 let featmunis; // aquí guardo las features de los municipios (ver cargarMunis)
@@ -15,7 +16,7 @@ let munispintados = false;
 
 function inicializarMunis() {
 	// devuelvo la capa GEOJSON para los municipios
-	return L.geoJson(null, {
+	return new GeoJSON(null, {
 		style: estiloMuni,
 		onEachFeature: enCadaMuni
 	}).addTo(Mimapa);
@@ -128,8 +129,8 @@ function enCadaMuni(feature, layer) {
 		});
 	// eventos de realce y zoom
     layer.on({
-        mouseover: realceMuni,
-        mouseout: quitarRealceMuni
+        pointerover: realceMuni,
+        pointerout: quitarRealceMuni
 		//dblclick: zoomProvincia 
     });
 }

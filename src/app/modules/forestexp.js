@@ -148,9 +148,14 @@ function normalizarTesela(tesela, dato) {
 	if (dato.speciesInfo) // MFE50: ocupación en décimas
 		infos = lista(dato.speciesInfo).map(s => ({ species: s.species, percOccupation: 10 * (s.occupancyTenths || 0),
 			devStage: etiquetaCodigo(s.developmentStage) }));
-	else if (dato.species) // MFE25 (occupancy, %) y teselas agregadas (percentage)
-		infos = lista(dato.species).filter(s => s && typeof s === 'object').map(s => ({ species: s.species,
-			percOccupation: s.percentage != null ? s.percentage : (s.occupancy || 0), devStage: etiquetaCodigo(s.standDevelopment) }));
+	else if (dato.species) {
+		const sps = lista(dato.species);
+		if (sps.length > 0 && sps.every(s => typeof s === 'string')) // MCA (L0 y L1): especies del estrato, sin ocupación
+			infos = sps.map(s => ({ species: s, percOccupation: 100 / sps.length, sinPorcentaje: true }));
+		else // MFE25 (occupancy, %) y teselas agregadas (percentage)
+			infos = sps.filter(s => s && typeof s === 'object').map(s => ({ species: s.species,
+				percOccupation: s.percentage != null ? s.percentage : (s.occupancy || 0), devStage: etiquetaCodigo(s.standDevelopment) }));
+	}
 	if (infos.length > 0)
 		tesela.infoSpecies = infos;
 	// estrato del MCA
@@ -240,21 +245,71 @@ function normalizarFichaParcela(pinfo) {
 	// IFN2: fracción de cabida cubierta
 	if (pinfo.canopyCover != null && pinfo.canopyCoverPerc == null)
 		pinfo.canopyCoverPerc = pinfo.canopyCover;
-	// IFN3: tipo de parcela y uso, con sus etiquetas
+	// IFN4: clase y subclase de parcela (A1, A4C, NN…) como tipo de parcela, con la etiqueta de la clasificación
+	// plotClassSubclass de los códigos del IFN4 (las de la clase y la subclase si no está)
+	if (pinfo.plotClass && !pinfo.plotType) {
+		const cod = iri => iri? String(iri).split('-').pop() : '';
+		const codigo = cod(pinfo.plotClass) + cod(pinfo.plotSubclass);
+		pinfo.plotType = String(pinfo.plotClass).replace(/plotClass-[^/]*$/, 'plotClassSubclass-' + codigo);
+		const etiquetas = etiquetaCodigo(pinfo.plotType)? [etiquetaCodigo(pinfo.plotType)]
+			: [etiquetaCodigo(pinfo.plotClass), etiquetaCodigo(pinfo.plotSubclass)].filter(e => e);
+		if (etiquetas.length > 0) {
+			pinfo.plotTypeLabel = {};
+			for (const l of new Set(etiquetas.flatMap(e => Object.keys(e))))
+				pinfo.plotTypeLabel[l] = etiquetas.map(e => e[l] || Object.values(e)[0]).join('; ');
+		}
+	}
+	// IFN4: uso del suelo de la parcela, de sus tres niveles (CLAIFN, como los usos del IFN4/MFE25): la clase más específica
+	// que exista (Clas111, si no Clas11, si no Clas1)
+	if (pinfo.landUseLevel1 != null && !pinfo.landUse) {
+		const niveles = [pinfo.landUseLevel1, pinfo.landUseLevel2, pinfo.landUseLevel3].map(n => n == null? '' : String(n));
+		for (let k = 3; k >= 1 && !pinfo.landUse; k--) {
+			if (niveles.slice(0, k).some(n => n === ''))
+				continue;
+			const iri = config.prefixes.usoifn4 + 'Clas' + niveles.slice(0, k).join('');
+			if (Datos.usos[iri])
+				pinfo.landUse = iri;
+		}
+	}
+	// IFN3: tipo de parcela y uso, con sus etiquetas (el IFN4 no tiene uso: se toma el de su tesela del MFE25)
 	if (pinfo.plotType && !pinfo.plotTypeLabel)
 		pinfo.plotTypeLabel = etiquetaCodigo(pinfo.plotType);
 	if (pinfo.landUse && !pinfo.soilUse) {
 		const uso = Datos.usos[pinfo.landUse];
 		pinfo.soilUse = uso && uso.label? uso.label : etiquetaCodigo(pinfo.landUse);
+		// con su código delante (111 - Monte arbolado…), como el tipo de parcela, en los dos inventarios; el IFN3 y el IFN4 usan
+		// los mismos códigos (CLAIFN), así que si el código existe en la clasificación del IFN4/MFE25 se toma su etiqueta, para
+		// que el mismo uso se lea igual en los dos
+		const cod = String(pinfo.landUse).match(/(?:Use|Clas)([^/]+)$/);
+		const usoComun = cod? Datos.usos[config.prefixes.usoifn4 + 'Clas' + cod[1]] : null;
+		if (usoComun && usoComun.label)
+			pinfo.soilUse = usoComun.label;
+		if (pinfo.soilUse && cod) {
+			const s = {};
+			for (const [l, v] of Object.entries(pinfo.soilUse))
+				s[l] = cod[1] + ' - ' + v;
+			pinfo.soilUse = s;
+		}
+		// uso de la tesela del mapa (IFN4): lo indico
+		if (pinfo.soilUse && pinfo.landUseSource) {
+			const s = {};
+			for (const [l, v] of Object.entries(pinfo.soilUse))
+				s[l] = v + ' (' + pinfo.landUseSource + ')';
+			pinfo.soilUse = s;
+		}
 	}
 	// provincia y municipio: etiquetas en vez de IRIs (el municipio, de municipalityName o de Municipality)
 	if (pinfo.province && Datos.provs[pinfo.province] && Datos.provs[pinfo.province].label) {
 		pinfo.provinceIri = pinfo.province;
 		pinfo.province = Datos.provs[pinfo.province].label;
 	}
-	if (pinfo.municipality && pinfo.municipalityName) {
+	if (pinfo.municipality) {
+		// sin nombre no muestro la IRI: queda sólo en municipalityIri
 		pinfo.municipalityIri = pinfo.municipality;
-		pinfo.municipality = pinfo.municipalityName;
+		if (pinfo.municipalityName)
+			pinfo.municipality = pinfo.municipalityName;
+		else
+			delete pinfo.municipality;
 	}
 	return pinfo;
 }
