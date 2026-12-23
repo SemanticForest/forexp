@@ -1,0 +1,137 @@
+{
+	"_comentario": "Grupos de clases de parcela para el filtro del control de parcelas (dic-26). Cada grupo da, por inventario, los códigos de clase y subclase (plotClass de plotsInBox) que reúne; un código que no está en ningún grupo sólo se ve con «Todas». El IFN2 no tiene clases. IFN3: documentador de la base de campo, anexo 1; IFN4: IFN4codes.json (plotClassSubclass). codesLabel es el código general que se muestra en el control (los códigos completos van en su descripción emergente). Los ids tienen que coincidir con mapConfig.plotClass de config.json.",
+	"grupos": [
+		{
+			"id": "same",
+			"label": {
+				"en": "Same position",
+				"es": "Misma posición"
+			},
+			"codesLabel": "A1",
+			"description": {
+				"en": "Plot of the previous inventory measured again where its stake was found",
+				"es": "Parcela del inventario anterior medida de nuevo donde se encontró su rejón"
+			},
+			"codes": {
+				"ifn3": [
+					"A1"
+				],
+				"ifn4": [
+					"A1",
+					"11",
+					"21",
+					"31",
+					"41"
+				]
+			}
+		},
+		{
+			"id": "displaced",
+			"label": {
+				"en": "Displaced",
+				"es": "Desplazada"
+			},
+			"codesLabel": "A3E",
+			"description": {
+				"en": "Plot measured at the coordinates of the new inventory, not at the stake of the previous one",
+				"es": "Parcela medida en las coordenadas del nuevo inventario, no en el rejón del anterior"
+			},
+			"codes": {
+				"ifn3": [
+					"A2E",
+					"A3E"
+				]
+			}
+		},
+		{
+			"id": "nostake",
+			"label": {
+				"en": "Stake not found",
+				"es": "Rejón no localizado"
+			},
+			"codesLabel": "A4",
+			"description": {
+				"en": "Plot of the previous inventory whose stake was not found",
+				"es": "Parcela del inventario anterior cuyo rejón no se encontró"
+			},
+			"codes": {
+				"ifn3": [
+					"A4"
+				],
+				"ifn4": [
+					"A4",
+					"14",
+					"24",
+					"34"
+				]
+			}
+		},
+		{
+			"id": "coverchange",
+			"label": {
+				"en": "Forest cover change",
+				"es": "Cambio de cubierta"
+			},
+			"codesLabel": "A4C/A6C",
+			"description": {
+				"en": "Plot of the previous inventory with a total change of the forest cover",
+				"es": "Parcela del inventario anterior con un cambio total de la cubierta forestal"
+			},
+			"codes": {
+				"ifn3": [
+					"A4C",
+					"A6C"
+				],
+				"ifn4": [
+					"A4C",
+					"A6C",
+					"14C",
+					"16C",
+					"24C",
+					"26C",
+					"34C",
+					"36C",
+					"44C",
+					"46C"
+				]
+			}
+		},
+		{
+			"id": "new",
+			"label": {
+				"en": "New",
+				"es": "Nueva"
+			},
+			"codesLabel": "N",
+			"description": {
+				"en": "Plot measured for the first time in this inventory",
+				"es": "Parcela medida por primera vez en este inventario"
+			},
+			"codes": {
+				"ifn3": [
+					"NN"
+				],
+				"ifn4": [
+					"NN"
+				]
+			}
+		},
+		{
+			"id": "reinforcement",
+			"label": {
+				"en": "Reinforcement",
+				"es": "Refuerzo"
+			},
+			"codesLabel": "R",
+			"description": {
+				"en": "Additional plot to reinforce the sample",
+				"es": "Parcela adicional para reforzar la muestra"
+			},
+			"codes": {
+				"ifn4": [
+					"R1"
+				]
+			}
+		}
+	]
+}

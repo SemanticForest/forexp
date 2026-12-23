@@ -28,6 +28,9 @@ let filterPlotModalTemplate;
 let footerFilterPlot;
 let taxonModalTemplate;
 let layerGroupTemplate;
+let plotsControlTemplate;
+let plotsOptionTemplate;
+let plotsFollowTemplate;
 let provPopupTemplate;
 let patchPopupTemplate;
 let plotPopupTemplate;
@@ -537,15 +540,13 @@ function updateHTMLtemplates() {
 		{{/notabla}} \
 	</div>';
 
-	layerGroupTemplate = // sin municipios
+	// dic-26 (fase 5): «Mapa base» y «Capa»; las parcelas van en su propio control (plotsControlTemplate)
+	layerGroupTemplate =
 	'<div class="collapse card p-0" id="sel-layers"> \
 		<div class="card-body p-1"> \
 			<div class="row g-0"> \
-				<div class="col-8 text-center"> \
-					<h6 class="card-title m-1">' + getLiteral(dict.mapType) + '</h6> \
-				</div> \
-				<div class="col-4 text-center"> \
-					<h6 class="card-title m-1">' + getLiteral(dict.IFN) + '</h6> \
+				<div class="col text-center"> \
+					<h6 class="card-title m-1">' + getLiteral(dict.baseMap) + '</h6> \
 				</div> \
 			</div> \
 			<div class="row input-group text-center justify-content-center g-0"> \
@@ -554,7 +555,7 @@ function updateHTMLtemplates() {
 					<label class="btn" for="map-type-default"> \
 						<img src="'+urlImagesLayers[0]+'" class="img-fluid rounded" alt="..."> \
 					</label> \
-					<div class="text-nowrap">' + getLiteral(dict.default) + '</div> \
+					<div class="text-nowrap">' + getLiteral(dict.streetMap) + '</div> \
 				</div> \
 				<div class="col form-check px-1 px-sm-2"> \
 					<input class="btn-check micheckmapa" type="radio" name="mapType" id="map-type-satellite" value="satellite"> \
@@ -563,37 +564,27 @@ function updateHTMLtemplates() {
 					</label> \
 					<div class="text-nowrap">' + getLiteral(dict.satellite) + '</div> \
 				</div> \
-				<div class="col-auto px-1 px-sm-2"> \
-					<div class="vertical-line"></div> \
-				</div> \
-				<div class="col px-1 px-sm-2"> \
-					<input type="checkbox" class="btn-check micheckmapa" id="check-plots" autocomplete="off"> \
-					<label class="btn" for="check-plots"> \
-						<img src="'+urlImagesLayers[2]+'" class="img-fluid rounded" alt="..."> \
-					</label> \
-					<div class="text-nowrap">' + getLiteral(dict.plots) + '</div> \
-				</div> \
 			</div> \
 			<hr class="my-1"> \
 			<div class="row g-0 mt-1"> \
 				<div class="col text-center"> \
-					<h6 class="card-title m-1">' + getLiteral(dict.mapDetails) + '</h6> \
+					<h6 class="card-title m-1">' + getLiteral(dict.layer) + '</h6> \
 				</div> \
 			</div> \
 			<div class="row input-group text-center justify-content-center g-0"> \
 				<div class="col form-check px-1 px-sm-2"> \
 					<input class="btn-check micheckmapa" type="radio" name="mapDetails" id="map-details-auto" value="auto"> \
-					<label class="btn" for="map-details-auto"> \
+					<label class="btn" for="map-details-auto" title="' + getLiteral(dict.layerAutoTitle) + '"> \
 						<img src="'+urlImagesLayers[3]+'" class="img-fluid rounded" alt="..."> \
 					</label> \
-					<div class="text-nowrap">Auto</div> \
+					<div class="text-nowrap">' + getLiteral(dict.layerAuto) + '</div> \
 				</div> \
 				<div class="col form-check px-1 px-sm-2"> \
 					<input class="btn-check micheckmapa" type="radio" name="mapDetails" id="map-details-patches" value="patches"> \
 					<label class="btn" for="map-details-patches"> \
 						<img src="'+urlImagesLayers[4]+'" class="img-fluid rounded" alt="..."> \
 					</label> \
-					<div class="text-nowrap">' + getLiteral(dict.patches) + '</div> \
+					<div class="text-nowrap lh-sm">' + getLiteral(dict.forestMap) + '<br><small id="label-forest-map" class="text-secondary"></small></div> \
 				</div> \
 				<div class="col form-check px-1 px-sm-2"> \
 					<input class="btn-check micheckmapa" type="radio" name="mapDetails" id="map-details-regions" value="regions"> \
@@ -602,13 +593,6 @@ function updateHTMLtemplates() {
 					</label> \
 					<div class="text-nowrap">' + getLiteral(dict.regions) + '</div> \
 				</div> \
-				<!--div class="col form-check px-0 px-sm-2"> \
-					<input class="btn-check micheckmapa" type="radio" name="mapDetails" id="map-details-munis" value="munis"> \
-					<label class="btn" for="map-details-munis"> \
-						<img src="'+urlImagesLayers[6]+'" class="img-fluid rounded" alt="..."> \
-					</label> \
-					<div class="text-nowrap">' + getLiteral(dict.municipalities) + '</div> \
-				</div--> \
 			</div> \
 		</div> \
 	</div> \
@@ -618,6 +602,44 @@ function updateHTMLtemplates() {
 			<span class="bi bi-layers-fill"></span> \
 		</a> \
 	</div>';
+
+	// dic-26 (fase 5): control de parcelas: mostrarlas, seguimiento en los otros inventarios y grupo de clase de parcela
+	// (las opciones de seguimiento y clase dependen del inventario activo: las rellena mapControls.js)
+	plotsControlTemplate =
+	'<div class="collapse card p-0" id="sel-plots"> \
+		<div class="card-body p-2" style="min-width: 15rem;"> \
+			<div class="form-check form-switch"> \
+				<input class="form-check-input" type="checkbox" role="switch" id="check-plots"> \
+				<label class="form-check-label fw-semibold" for="check-plots">' + getLiteral(dict.showPlots) + '</label> \
+			</div> \
+			<div id="plots-options"> \
+				<hr class="my-2"> \
+				<h6 class="card-title mb-1">' + getLiteral(dict.plotsFollow) + '</h6> \
+				<div id="plots-follow-options" class="btn-group btn-group-sm w-100" role="group" aria-label="' + getLiteral(dict.plotsFollow) + '"></div> \
+				<div id="plots-class-block"> \
+					<hr class="my-2"> \
+					<h6 class="card-title mb-1">' + getLiteral(dict.plotClass) + '</h6> \
+					<div id="plots-class-options"></div> \
+				</div> \
+			</div> \
+		</div> \
+	</div> \
+	<div class="group mt-auto ms-auto" style="border: 2px solid #0003; border-radius: 4px;"> \
+		<a class="plotsbutton" title="' + getLiteral(dict.plotsControl) + '" href="#sel-plots" role="button" \
+				data-bs-toggle="collapse" aria-expanded="false" aria-controls="sel-plots"> \
+			<span class="bi bi-record-circle"></span> \
+		</a> \
+	</div>';
+
+	plotsFollowTemplate =
+	'{{#.}}<input type="radio" class="btn-check" name="plotsFollow" id="{{id}}" value="{{value}}" autocomplete="off" {{#checked}}checked{{/checked}}> \
+		<label class="btn btn-outline-secondary" for="{{id}}" title="{{title}}">{{label}}</label>{{/.}}';
+
+	plotsOptionTemplate =
+	'{{#.}}<div class="form-check"> \
+		<input class="form-check-input" type="radio" name="{{name}}" id="{{id}}" value="{{value}}" {{#checked}}checked{{/checked}}> \
+		<label class="form-check-label" for="{{id}}" {{#title}}title="{{title}}"{{/title}}>{{label}}</label> \
+	</div>{{/.}}';
 
  /* CON municipios
 	'<div class="collapse card p-0" id="sel-layers"> \
@@ -1373,6 +1395,6 @@ function updateHTMLtemplates() {
 export { cardTemplate, filtroTaxonesTemplate, taxonesSubheadingTemplate, sugeTaxonesTemplate, taxonesBlockTemplate, 
 	sugeLugaresTemplate, filterPlotModalTemplate, taxonModalTemplate, provPopupTemplate, patchPopupTemplate, 
 	plotPopupTemplate, footerFilterPlot, treePopupTemplate, 
-	layerGroupTemplate,
+	layerGroupTemplate, plotsControlTemplate, plotsOptionTemplate, plotsFollowTemplate,
 	downloadTemplateBody, downloadingTemplateBody, footerDescargaDatos, footerDescargando, footerDescargaDatosExito,
 	spinnerTemplate, plotDashboardTemplate, coloresIfnTemplate, alertQuestionnaireTemplate, updateHTMLtemplates };

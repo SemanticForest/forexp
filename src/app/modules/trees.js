@@ -6,7 +6,7 @@ import { Marker, Circle } from 'leaflet';
 
 import { Sesion, Datos, Layers } from '../main.js';
 import { getMoreSpecificTaxon, getTaxonLabel } from './taxons.js';
-import { popupParcela } from './plots.js';
+import { popupParcela, parcelaVisible } from './plots.js';
 import { getIconoArbol } from './icons.js';
 import { getLiteral, getDate, applyPrefix, uriToLiteral, firstUppercase } from './util.js';
 import { treePopupTemplate } from '../data/htmlTemplates.js';
@@ -45,6 +45,9 @@ function pintarArboles(puris) {
 	// obtenemos las parcelas a pintar
 	let parcpintar = [];
 	for (let puri of puris) {
+		// filtro del control de parcelas (dic-26)
+		if (!parcelaVisible(Datos.parcelas[puri]))
+			continue;
 		// sólo pintamos si no estaba la parcela en la capa
 		if (!Sesion.parcarbPintadas[puri]) {
 			// guardo la parcela en la lista

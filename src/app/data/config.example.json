@@ -67,6 +67,10 @@
 		"mapType": [ "default", "satellite" ],
 		"mapDetails": [ "auto", "patches", "regions", "munis" ],
 		"plots": [ "true", "false" ],
+		// dic-26 (fase 5): seguimiento de las parcelas en otros inventarios (los inventarios en que tiene que estar medida la
+		// parcela, con el activo; se traslada al cambiar de inventario) y grupo de clase de parcela (ids de data/clasesParcela.json)
+		"plotsIn": [ "all", "ifn2-ifn3", "ifn2-ifn4", "ifn3-ifn4", "ifn2-ifn3-ifn4" ],
+		"plotClass": [ "all", "same", "displaced", "nostake", "coverchange", "new", "reinforcement" ],
 	},
 	"degreesStep6": 4, // dic-26: celdas más pequeñas (antes 8): se cargan menos teselas fuera de la vista
 	"minAreaPx": 1, // dic-26: en las capas con "areamin" no se pintan las teselas de menos de minAreaPx píxeles en el zoom actual

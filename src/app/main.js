@@ -632,14 +632,14 @@ function cargarURL(inicial) {
 				ajustarColorProvincias();
 				ajustarPopupsProvincias();
 
-				// centro el mapa en la localización de la sesión
-				// esto dispara un evento de mapa movido, disparando su actualización en MODO MAPA
-				Mimapa.setView([Sesion.estado.loc.lat, Sesion.estado.loc.lng], Sesion.estado.loc.z);
-		
-				// incluyo esto para que el mapa se reajuste
-				// parece que así se resuelve el problema que había al pasar de recurso a mapa
-				// tengo que poner esto después del setview, en otro caso no reacciona al setview
-				Mimapa.invalidateSize();
+				// dic-26 (Leaflet 2): con el dashboard el mapa estaba oculto (tamaño 0) y su centro se ha desplazado, así que:
+				// 1) guardo la localización de la sesión (la de la URL del mapa) antes de que la pise una actualización;
+				// 2) recalculo el tamaño sin desplazar y con su «moveend» retrasado, para que no actualice el mapa con el
+				//    centro desplazado;
+				// 3) centro el mapa en esa localización, lo que dispara su actualización en MODO MAPA
+				const loc = { ...Sesion.estado.loc };
+				Mimapa.invalidateSize({ pan: false, debounceMoveend: true });
+				Mimapa.setView([loc.lat, loc.lng], loc.z, { animate: false });
 			
 				// tour inicial
 				if (!localStorage.getItem('tourCompletado'))

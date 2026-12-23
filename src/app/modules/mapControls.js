@@ -1,10 +1,11 @@
 import config from '../data/config.json';
 import dict from '../data/dictionary.json';
-import { cardTemplate, layerGroupTemplate } from '../data/htmlTemplates.js';
+import clasesParcela from '../data/clasesParcela.json';
+import { cardTemplate, layerGroupTemplate, plotsControlTemplate, plotsOptionTemplate, plotsFollowTemplate } from '../data/htmlTemplates.js';
 
 import Mustache from 'mustache';
 import bootstrap from "bootstrap/dist/js/bootstrap.bundle.min.js";
-import { Control, FeatureGroup, DomUtil } from 'leaflet';
+import { Control, FeatureGroup, DomUtil, DomEvent } from 'leaflet';
 import { LocateControl } from "leaflet.locatecontrol";
 import "leaflet.locatecontrol/dist/L.Control.Locate.min.css";
 import { PoligonoControl } from './poligono.js';
@@ -17,7 +18,7 @@ import { handlerFiltrarTaxon, handlerNombreCientifico, visualizarFiltrosTaxon, h
 import { renderEntradaLugares, obtenerSugerenciasLugares, renderSugerenciasLugares, ajustarLugarfocus } from './places.js';
 import { ajustarPopupsProvincias, quitarProvincias } from './provinces.js';
 import { ajustarPopupsTeselas, quitarTeselas } from './patches.js';
-import { ajustarPopupsParcelas, quitarParcelas } from './plots.js';
+import { ajustarPopupsParcelas, quitarParcelas, inventariosSeguimiento, grupoClaseActivo } from './plots.js';
 import { ajustarPopupsArboles, quitarArboles } from './trees.js';
 import { lanzarTour } from './shepherd.js';
 import { prepararDescarga } from './download.js';
@@ -25,6 +26,7 @@ import { getLiteral } from './util.js';
 import { sendEvent } from './events.js';
 
 let drawControl;
+let locateControl;
 
 // PANEL DE CONTROL
 function cargarPanel() {
@@ -85,6 +87,11 @@ function cargarPanel() {
 			 	Sesion.taxonesSel = taxonesSelnew;
 			 	Sesion.taxonesCorrExpuris = taxonesCorrExpurisnew;
 			 	
+				// cierro los paneles de la derecha y rehago las opciones del control de parcelas y el nombre del mapa
+				// forestal para el nuevo inventario (dic-26)
+				cerrarPanelesDerecha();
+				ajustarControlesInventario();
+
 				 // reajusto URL
 				history.replaceState(Sesion.estado, "", obtenerURL());
 			 
@@ -226,7 +233,7 @@ function cargarPanel() {
 function cargarBotonesMapa() {	
 	// BOTÓN DE MI LOCALIZACIÓN CON Leaflet.Locate (ver https://github.com/domoritz/leaflet-locatecontrol)
 	//L.control.locate({
-	new LocateControl({
+	locateControl = new LocateControl({
 	    position: 'bottomright',
 	    icon: 'bi bi-geo-fill',
 		locateOptions: { animate: true, duration: 1 },
@@ -241,6 +248,8 @@ function cargarBotonesMapa() {
 	}).addTo(Mimapa);
 	// cambio estilo del control de mi posición y mando evento de activate_my_location o deactivate_my_location a GA
 	Mimapa.on("locateactivate", function(e) {
+		// sólo un botón activo en la botonera de la derecha (dic-26)
+		cerrarControlesDerecha('locate');
 		// estilo botón en modo edición
 		document.querySelector(".leaflet-control-locate a").style.backgroundColor = "#6c757d";
 		document.querySelector(".leaflet-control-locate a span").style.color = "white";
@@ -293,6 +302,7 @@ function cargarBotonesMapa() {
 		position: 'bottomright',
 		textos: textosPoligono,
 		alEmpezar: function () {
+			cerrarControlesDerecha('poligono');
 			Sesion.poligonero = true;
 			// muestro tostada
 			document.getElementById('mitostadaBody').innerHTML = getLiteral(dict.downloadPolygonToast);
@@ -355,6 +365,30 @@ function cargarBotonesMapa() {
     }	
 	// incluyo el contenido boton layers
 	incluirContenidoBotonLayers();
+
+	// BOTÓN PARCELAS (dic-26, fase 5): mostrarlas, seguimiento y clase de parcela
+	class controlBotonParcelas extends Control {
+		static defaultOptions = { position: 'bottomright' };
+		onAdd(map) {
+			const container = DomUtil.create('div', "leaflet-bar leaflet-control btn-toolbar div-plots");
+			container.setAttribute("role", "toolbar");
+			// que la rueda no haga zoom en el mapa (los clics no se cortan: el colapsable de Bootstrap los necesita)
+			DomEvent.disableScrollPropagation(container);
+			return container;
+		}
+	}
+	Mimapa.addControl(new controlBotonParcelas());
+	// como en el de capas: sin arrastrar el mapa mientras se usa el control
+	const divPlots = document.querySelector('.div-plots');
+	if (('ontouchstart' in window) || (navigator.maxTouchPoints > 0)) {
+		divPlots.addEventListener('touchstart', () => Mimapa.dragging.disable());
+		divPlots.addEventListener('touchend', () => Mimapa.dragging.enable());
+	}
+	else {
+		divPlots.addEventListener('mouseover', () => Mimapa.dragging.disable());
+		divPlots.addEventListener('mouseout', () => Mimapa.dragging.enable());
+	}
+	incluirContenidoBotonParcelas();
 }
 
 // CAPAS DEL MAPA
@@ -365,18 +399,15 @@ function incluirContenidoBotonLayers() {
 	document.querySelector(".div-layers").style.border = "none";
 	// pongo los checks
 	document.getElementById('map-type-' + Sesion.estado.mapType).checked = true;
-	document.getElementById('map-details-' + Sesion.estado.mapDetails).checked = true;
-	if (Sesion.estado.plots)
-		document.getElementById('check-plots').checked = true;
+	if (document.getElementById('map-details-' + Sesion.estado.mapDetails))
+		document.getElementById('map-details-' + Sesion.estado.mapDetails).checked = true;
+	else // p. ej. «munis», que aún no está en el control: automática
+		document.getElementById('map-details-auto').checked = true;
+	// nombre del mapa forestal del inventario activo
+	document.getElementById('label-forest-map').textContent = nombreMapaForestal();
 	
-	// si se abre el collapsible pongo un handler para que lo cierre si se clicka en el mapa
-	const myCollapsible = document.getElementById('sel-layers');	
-	myCollapsible.addEventListener('shown.bs.collapse', event => {
-		document.getElementById('mimapa').addEventListener('click', handlerCerrarLayerCollapsible);
-		// actualizo aspecto botón (pulsado)
-		document.querySelector(".layer").style.backgroundColor = "#6c757d";
-		document.querySelector(".layer span").style.color = "white";
-	});
+	// panel flotante: se cierra al pulsar en el mapa y sólo puede haber un botón activo a la derecha (dic-26)
+	prepararColapsable('sel-layers', '.layer', 'layers');
 	
 	// pongo listener a los cambios en la capa
 	document.querySelectorAll('input[name="mapType"]').forEach(input => {
@@ -385,37 +416,72 @@ function incluirContenidoBotonLayers() {
 	document.querySelectorAll('input[name="mapDetails"]').forEach(input => {
 		input.addEventListener('change', handleLayerChange);
 	});
-	document.getElementById('check-plots').addEventListener('change', handleLayerChange);
 }
-function handlerCerrarLayerCollapsible(event) {
-    if (!event.target.closest('#sel-layers')) {
-        // quito este handler
-		document.getElementById('mimapa').removeEventListener('click', handlerCerrarLayerCollapsible);
-        // cierro el collapsible
-        document.querySelector('.layer').click();
-		// actualizo aspecto botón (sin pulsar)
-        document.querySelector('.layer').style.backgroundColor = "";
-        document.querySelector('.layer span').style.color = "";
-    }
+
+// PANELES DE LA DERECHA (dic-26, fase 5): capas y parcelas flotan a la izquierda de su botón (forexp.css), con la altura
+// justa para no quedar debajo del panel de arriba, se cierran al pulsar en el mapa, y sólo hay un botón activo a la vez
+// (capas, parcelas, descarga o mi localización)
+function prepararColapsable(idPanel, selBoton, nombre) {
+	const panel = document.getElementById(idPanel);
+	const cerrarAlPulsarMapa = event => {
+		// el botón ya cierra el panel por sí mismo
+		if (!event.target.closest('#' + idPanel) && !event.target.closest(selBoton))
+			bootstrap.Collapse.getOrCreateInstance(panel).hide();
+	};
+	panel.addEventListener('show.bs.collapse', () => {
+		cerrarControlesDerecha(nombre);
+		ajustarAlturaPanel(panel, document.querySelector(selBoton));
+	});
+	panel.addEventListener('shown.bs.collapse', () => {
+		document.getElementById('mimapa').addEventListener('click', cerrarAlPulsarMapa);
+		document.querySelector(selBoton).style.backgroundColor = "#6c757d";
+		document.querySelector(selBoton + " span").style.color = "white";
+	});
+	panel.addEventListener('hidden.bs.collapse', () => {
+		document.getElementById('mimapa').removeEventListener('click', cerrarAlPulsarMapa);
+		document.querySelector(selBoton).style.backgroundColor = "";
+		document.querySelector(selBoton + " span").style.color = "";
+	});
+}
+// altura máxima del panel: desde la base de su botón hasta el borde de arriba del mapa o, si el panel de arriba a la
+// izquierda le queda encima (pantallas estrechas), hasta la base de ese panel
+function ajustarAlturaPanel(panel, boton) {
+	const rb = boton.getBoundingClientRect();
+	let tope = document.getElementById('mimapa').getBoundingClientRect().top;
+	const pc = document.querySelector('.panel-control');
+	if (pc) {
+		const rp = pc.getBoundingClientRect();
+		// ancho que puede ocupar el panel: lo que haya a la izquierda del botón
+		if (rp.right > rb.left - Math.min(panel.scrollWidth || 320, window.innerWidth - 80) - 6)
+			tope = Math.max(tope, rp.bottom);
+	}
+	panel.style.maxHeight = Math.max(120, rb.bottom - tope - 8) + 'px';
+}
+// cierra los paneles de capas y de parcelas (sin tocar el polígono ni la localización)
+function cerrarPanelesDerecha() {
+	for (const id of ['sel-layers', 'sel-plots']) {
+		const panel = document.getElementById(id);
+		if (panel && panel.classList.contains('show'))
+			bootstrap.Collapse.getOrCreateInstance(panel, { toggle: false }).hide();
+	}
+}
+// cierra los paneles y desactiva los botones de la derecha salvo el indicado
+function cerrarControlesDerecha(excepto) {
+	if (excepto !== 'layers' && document.getElementById('sel-layers'))
+		bootstrap.Collapse.getOrCreateInstance(document.getElementById('sel-layers'), { toggle: false }).hide();
+	if (excepto !== 'plots' && document.getElementById('sel-plots'))
+		bootstrap.Collapse.getOrCreateInstance(document.getElementById('sel-plots'), { toggle: false }).hide();
+	if (excepto !== 'poligono' && drawControl && drawControl.dibujando)
+		drawControl.cancelar();
+	if (excepto !== 'locate' && locateControl && locateControl._active)
+		locateControl.stop();
 }
 function handleLayerChange() {	
 	// recupero valores
-	const newPlots = document.getElementById('check-plots').checked;
 	const newMapDetails = document.querySelector('input[name="mapDetails"]:checked').value;
 	const newMapType = document.querySelector('input[name="mapType"]:checked').value;
 	
 	// detecto cambios y actúo
-	if (newPlots !== Sesion.estado.plots) {
-		Sesion.estado.plots = newPlots;
-		sendEvent( 'select_content', { content_type: 'check_plots_' + Sesion.estado.plots } );
-		// muestro/escondo botones de filtrar taxón por parcela		
-		document.querySelectorAll('#filter-plantae, .tune_filter_taxon').forEach(el => {
-			if (Sesion.estado.plots)
-				el.classList.remove('d-none');
-			else
-				el.classList.add('d-none');
-		});
-	}
 	if (newMapDetails !== Sesion.estado.mapDetails) {
 		Sesion.estado.mapDetails = newMapDetails;
 		sendEvent( 'select_content', { content_type: 'map_details_' + Sesion.estado.mapDetails } );		
@@ -439,6 +505,112 @@ function handleLayerChange() {
 	mapaMovido();
 }
 
+
+// nombre del mapa forestal del inventario activo (MFE25, MFE50, MCA)
+function nombreMapaForestal() {
+	const mapa = config.ifnMaps && config.ifnMaps[Sesion.estado.ifn];
+	return mapa ? mapa.toUpperCase() : '';
+}
+
+// CONTROL DE PARCELAS (dic-26, fase 5)
+function incluirContenidoBotonParcelas() {
+	const div = document.querySelector(".div-plots");
+	if (!div)
+		return;
+	div.innerHTML = plotsControlTemplate;
+	div.style.border = "none";
+	document.getElementById('check-plots').checked = Sesion.estado.plots;
+	actualizarOpcionesParcelas();
+	document.getElementById('check-plots').addEventListener('change', handlePlotsChange);
+	prepararColapsable('sel-plots', '.plotsbutton', 'plots');
+	marcarBotonParcelas();
+}
+// etiqueta de varios inventarios: «IFN2+3» (el prefijo, una vez)
+function etiquetaInventarios(ifns) {
+	const etqs = ifns.map(ifnev => getLiteral(dict[ifnev.toUpperCase()]));
+	return etqs[0] + etqs.slice(1).map(e => '+' + e.replace(/^\D+/, '')).join('');
+}
+// subconjuntos no vacíos de los otros inventarios, en el orden de config.ifnVersions
+function subconjuntos(ifns) {
+	const res = [];
+	for (let m = 1; m < (1 << ifns.length); m++)
+		res.push(ifns.filter((_, i) => m & (1 << i)));
+	return res.sort((a, b) => a.length - b.length);
+}
+// opciones de seguimiento y de clase del inventario activo; el filtro guardado se traduce al inventario activo
+function actualizarOpcionesParcelas() {
+	const ifn = Sesion.estado.ifn;
+	const otros = config.ifnVersions.filter(ifnev => ifnev !== ifn);
+	// seguimiento: «Todas» y cada combinación de los otros inventarios (IFN2, IFN3, IFN2+3 desde el IFN4)
+	const req = inventariosSeguimiento().filter(ifnev => ifnev !== ifn);
+	const seg = [ { value: 'all', label: getLiteral(dict.followAll), title: getLiteral(dict.followAllTitle), checked: req.length == 0 } ]
+		.concat(subconjuntos(otros).map(sub => ({ value: sub.join('-'), label: etiquetaInventarios(sub),
+			title: getLiteral(dict.followAlsoIn) + sub.map(ifnev => getLiteral(dict[ifnev.toUpperCase()])).join(getLiteral(dict.followAnd)),
+			checked: sub.length == req.length && sub.every(ifnev => req.includes(ifnev)) })));
+	document.getElementById('plots-follow-options').innerHTML = Mustache.render(plotsFollowTemplate,
+		seg.map(o => ({ ...o, id: 'plots-follow-' + o.value })));
+	// clase: los grupos con códigos en el inventario activo (el IFN2 no tiene clases); un grupo guardado que aquí no
+	// existe no filtra, así que se ve marcada «Todas» (y el grupo se recupera al volver a un inventario que lo tenga)
+	const grupos = clasesParcela.grupos.filter(g => g.codes[ifn] && g.codes[ifn].length > 0);
+	const activo = grupoClaseActivo(ifn);
+	document.getElementById('plots-class-block').classList.toggle('d-none', grupos.length == 0);
+	const cls = [ { value: 'all', label: getLiteral(dict.classAll), checked: !activo } ].concat(grupos.map(g => ({ value: g.id,
+		label: getLiteral(g.label) + ' (' + g.codesLabel + ')', title: getLiteral(g.description) + ': ' + g.codes[ifn].join(', '),
+		checked: activo && activo.id === g.id })));
+	document.getElementById('plots-class-options').innerHTML = Mustache.render(plotsOptionTemplate,
+		cls.map(o => ({ ...o, name: 'plotClass', id: 'plots-class-' + o.value })));
+	// listeners y estado (sin parcelas no se filtran)
+	document.querySelectorAll('#plots-options input').forEach(input => {
+		input.addEventListener('change', handlePlotsChange);
+		input.disabled = !Sesion.estado.plots;
+	});
+}
+// al cambiar de inventario: el filtro se mantiene (en la URL) y las opciones y el mapa forestal se rehacen
+function ajustarControlesInventario() {
+	if (document.getElementById('plots-follow-options'))
+		actualizarOpcionesParcelas();
+	if (document.getElementById('label-forest-map'))
+		document.getElementById('label-forest-map').textContent = nombreMapaForestal();
+	marcarBotonParcelas();
+}
+// el icono del botón cambia si hay algún filtro de parcelas que se aplique en el inventario activo
+function marcarBotonParcelas() {
+	const boton = document.querySelector(".plotsbutton span");
+	if (!boton)
+		return;
+	const filtro = inventariosSeguimiento().some(ifnev => ifnev !== Sesion.estado.ifn) || grupoClaseActivo(Sesion.estado.ifn);
+	boton.className = 'bi ' + (!Sesion.estado.plots ? 'bi-circle' : filtro ? 'bi-funnel-fill' : 'bi-record-circle');
+}
+function handlePlotsChange(event) {
+	const plots = document.getElementById('check-plots').checked;
+	let plotsIn = Sesion.estado.plotsIn;
+	let plotClass = Sesion.estado.plotClass;
+	if (event && event.target.name === 'plotsFollow') {
+		// se guardan los inventarios elegidos con el activo («ifn2-ifn4» desde el IFN4 con «IFN2»), para trasladarlo
+		const sub = event.target.value === 'all' ? [] : event.target.value.split('-');
+		plotsIn = sub.length == 0 ? 'all' : config.ifnVersions.filter(ifnev => ifnev === Sesion.estado.ifn || sub.includes(ifnev)).join('-');
+	}
+	if (event && event.target.name === 'plotClass')
+		plotClass = event.target.value;
+	if (plots !== Sesion.estado.plots) {
+		Sesion.estado.plots = plots;
+		sendEvent( 'select_content', { content_type: 'check_plots_' + Sesion.estado.plots } );
+		// muestro/escondo botones de filtrar taxón por parcela
+		document.querySelectorAll('#filter-plantae, .tune_filter_taxon').forEach(el => el.classList.toggle('d-none', !Sesion.estado.plots));
+		document.querySelectorAll('#plots-options input').forEach(input => { input.disabled = !Sesion.estado.plots; });
+	}
+	if (plotsIn !== Sesion.estado.plotsIn || plotClass !== Sesion.estado.plotClass) {
+		Sesion.estado.plotsIn = plotsIn;
+		Sesion.estado.plotClass = plotClass;
+		sendEvent( 'select_content', { content_type: 'plots_filter_' + plotsIn + '_' + plotClass } );
+		// repinto parcelas y árboles con el filtro nuevo
+		quitarParcelas();
+		quitarArboles();
+	}
+	marcarBotonParcelas();
+	history.replaceState(Sesion.estado, "", obtenerURL());
+	mapaMovido();
+}
 
 // IDIOMA
 function actualizarIdiomaPanel() {
@@ -474,8 +646,9 @@ function actualizarIdiomaPanel() {
 	// regenero nombres filtros de taxón	
 	visualizarFiltrosTaxon();
 	
-	// regenero contenidos botón layers
+	// regenero contenidos botón layers y del control de parcelas
 	incluirContenidoBotonLayers();
+	incluirContenidoBotonParcelas();
 	
 	// actualizamos etiquetas Leaflet Draw
 	actualizarEtiquetasLDraw();
@@ -508,4 +681,4 @@ function actualizarEtiquetasLDraw() {
 	drawControl.actualizarTextos();
 }
 
-export { cargarPanel, cargarBotonesMapa, actualizarIdiomaPanel };
+export { cargarPanel, cargarBotonesMapa, actualizarIdiomaPanel, ajustarControlesInventario };

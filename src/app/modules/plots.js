@@ -1,5 +1,6 @@
 import config from '../data/config.json';
 import dict from '../data/dictionary.json';
+import clasesParcela from '../data/clasesParcela.json';
 import { plotPopupTemplate } from '../data/htmlTemplates.js';
 
 import Mustache from 'mustache';
@@ -10,6 +11,35 @@ import { Mimapa } from './map.js';
 import { sumMeasureTaxon, sumPropInfoTaxon, getTaxonLabel } from './taxons.js';
 import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang, applyPrefix } from './util.js';
 import { LatLng } from 'leaflet';
+
+// filtro del control de parcelas (dic-26, fase 5), que se guarda en la URL y se traslada al cambiar de inventario:
+// - seguimiento (plotsIn): los inventarios en que tiene que estar medida la parcela, además del activo ("ifn2-ifn4"…)
+// - clase (plotClass): un grupo de data/clasesParcela.json; si no tiene códigos en el inventario activo (el IFN2 no tiene
+//   clases), no filtra
+function inventariosSeguimiento() {
+	const req = Sesion.estado.plotsIn;
+	return (!req || req === 'all') ? [] : req.split('-').filter(ifnev => config.ifnVersions.includes(ifnev));
+}
+function grupoClaseActivo(ifn) {
+	const clase = Sesion.estado.plotClass;
+	if (!clase || clase === 'all')
+		return null;
+	const grupo = clasesParcela.grupos.find(g => g.id === clase);
+	return (grupo && grupo.codes[ifn] && grupo.codes[ifn].length > 0) ? grupo : null;
+}
+function parcelaVisible(plot) {
+	if (!plot)
+		return false;
+	const ifn = plot.ifn || Sesion.estado.ifn;
+	for (const ifnev of inventariosSeguimiento()) {
+		if (ifnev !== ifn && !plot['plot' + ifnev])
+			return false;
+	}
+	const grupo = grupoClaseActivo(ifn);
+	if (grupo && !grupo.codes[ifn].includes(plot.plotClass))
+		return false;
+	return true;
+}
 
 // colores parcelas
 function pasaFiltroParcela(plot, tx) {
@@ -140,6 +170,9 @@ function pintarParcelas(puris) {
 		// sólo pintamos si no estaba la parcela en la capa
 		if (!Sesion.parPintadas[puri]) {
 			const plot = Datos.parcelas[puri];
+			// filtro del control de parcelas
+			if (!parcelaVisible(plot))
+				continue;
 			const pcentro = new LatLng(plot.lat, plot.lng);
 			const { colext, colint } = colorParcela(plot);
 			//const colint = colorParcela(plot, false);
@@ -320,4 +353,4 @@ function quitarParcelas() {
 	Sesion.parPopupsRegenerar = {};
 }
 
-export { pintarParcelas, ajustarColorParcelas, ajustarPopupsParcelas, popupParcela, quitarParcelas };
+export { pintarParcelas, ajustarColorParcelas, ajustarPopupsParcelas, popupParcela, quitarParcelas, parcelaVisible, inventariosSeguimiento, grupoClaseActivo };

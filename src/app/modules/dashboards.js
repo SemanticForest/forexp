@@ -118,6 +118,9 @@ function renderDashboard(noTimedEvent) {
 		// NUEVO: sólo incluyo una versión extra si existe y es posible la comparación		
 		if (ifn === ifnev || (Datos.parcinfos[piri]["plot"+ifnev] && !Datos.parcinfos[piri].notComparable)) {
 			const piriev = ifn === ifnev? piri : Datos.parcinfos[piri]["plot"+ifnev];
+			// dic-26: sin ficha cargada no la incluyo (no debería pasar: al cambiar de parcela se cargan sus enlazadas)
+			if (!Datos.parcinfos[piriev])
+				continue;
 			ifnsobj[ifnev] = {
 				ifn: ifnev,
 				ifnlab: getLiteral(dict[ifnev.toUpperCase()]),
@@ -790,8 +793,13 @@ function renderDashboard(noTimedEvent) {
 				
 				// reajusto url y actualizo página en la historia
 				history.replaceState(Sesion.estado, "", obtenerURL());
-				// actualizo el dashboard
-				renderDashboard(true);
+				// actualizo el dashboard; si ha cambiado la parcela del foco, cargo antes sus parcelas enlazadas, que pueden
+				// no ser las de la anterior (dic-26: p. ej. la parcela 28-534 del IFN2 enlaza con la A-3C del IFN3, y la
+				// 28-0534 del IFN4 con la A-3E)
+				if (Sesion.estado.etid !== piri)
+					dashboardParcela();
+				else
+					renderDashboard(true);
 			}
 		});
 	});

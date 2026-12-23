@@ -193,3 +193,27 @@ estén por debajo del card de .mitarjeta*/
 .shepherd-element {
   padding: 0 !important; /* Removes padding */
 }
+
+/* dic-26 (fase 5): los paneles de capas y de parcelas flotan a la izquierda de su botón, sin empujar la botonera de la
+   derecha; su altura máxima la ajusta mapControls.js para que no queden debajo del panel de arriba */
+.div-layers, .div-plots {
+  position: relative;
+}
+#sel-layers, #sel-plots {
+  position: absolute;
+  right: calc(100% + 6px);
+  bottom: 0;
+  z-index: 1000;
+  width: max-content;
+  max-width: calc(100vw - 80px);
+  overflow-y: auto;
+}
+/* mientras se despliega o se pliega, sin barra de desplazamiento (Bootstrap anima la altura) */
+#sel-layers.collapsing, #sel-plots.collapsing {
+  overflow: hidden;
+  transition-duration: .25s;
+}
+#sel-plots .btn-group .btn {
+  white-space: nowrap;
+}
+

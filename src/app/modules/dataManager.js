@@ -1016,6 +1016,9 @@ function procesarFilaParcela(row, ifn, puris) {
 		}
 		if (val(row, 'dataCapture'))
 			parcela.dataCapture = val(row, 'dataCapture');
+		// clase y subclase de la parcela (A1, A4C, NN…; no en el IFN2), para el filtro del control de parcelas (dic-26)
+		if (val(row, 'plotClass'))
+			parcela.plotClass = val(row, 'plotClass');
 	}
 	// existencias por hectárea de la especie de la fila (si existe)
 	const species = val(row, 'species');
