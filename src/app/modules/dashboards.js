@@ -116,7 +116,8 @@ function renderDashboard(noTimedEvent) {
 	let hayMapa = false; // lo habrá si hay algún árbol que pintar
 	for (const ifnev of config.ifnVersions) {
 		// NUEVO: sólo incluyo una versión extra si existe y es posible la comparación		
-		if (ifn === ifnev || (Datos.parcinfos[piri]["plot"+ifnev] && !Datos.parcinfos[piri].notComparable)) {
+		// dic-26: comparable por pares de inventarios consecutivos (ver comparables, abajo)
+		if (ifn === ifnev || (Datos.parcinfos[piri]["plot"+ifnev] && comparables(ifnev, ifn, piri))) {
 			const piriev = ifn === ifnev? piri : Datos.parcinfos[piri]["plot"+ifnev];
 			// dic-26: sin ficha cargada no la incluyo (no debería pasar: al cambiar de parcela se cargan sus enlazadas)
 			if (!Datos.parcinfos[piriev])
@@ -266,23 +267,20 @@ function renderDashboard(noTimedEvent) {
 			ifnhead.rows.push(row);
 		}	
 		
-		// parcela IFN2 en caso notComparable
-		if (ifnsobj[ifnev].pinfo.plotifn2 && ifnsobj[ifnev].pinfo.notComparable) {
-			row = {};
-			row.head = getLiteral(dict.plotifn2);
-			row.value = '<button iri="' + ifnsobj[ifnev].pinfo.plotifn2 + '" class="plot btn btn-primary" type="button">'
-				+ getLiteral(dict.viewplotifn2) + '</button>';
-			ifnhead.rows.push(row);
+		// parcelas de los otros inventarios que no son comparables con la del foco (dic-26: para los tres inventarios): un
+		// botón para verlas en su propio dashboard
+		for (const otro of config.ifnVersions) {
+			const oiri = ifnsobj[ifnev].pinfo["plot" + otro];
+			if (otro === ifnev || ifnsobj[otro] || !oiri)
+				continue;
+			for (const o of (Array.isArray(oiri)? oiri : [oiri])) {
+				row = {};
+				row.head = getLiteral(dict["plot" + otro]);
+				row.value = '<button iri="' + o + '" class="plot btn btn-primary" type="button">'
+					+ getLiteral(dict["viewplot" + otro]) + '</button>';
+				ifnhead.rows.push(row);
+			}
 		}
-		
-		// parcela IFN3 en caso notComparable
-		if (ifnsobj[ifnev].pinfo.plotifn3 && ifnsobj[ifnev].pinfo.notComparable) {
-			row = {};
-			row.head = getLiteral(dict.plotifn3);
-			row.value = '<button iri="' + ifnsobj[ifnev].pinfo.plotifn3 + '" class="plot btn btn-primary" type="button">'
-				+ getLiteral(dict.viewplotifn3) + '</button>';
-			ifnhead.rows.push(row);
-		}		
 	}
 	
 	// preparo colspanifn, común a todas las tablas
@@ -473,7 +471,10 @@ function renderDashboard(noTimedEvent) {
 					let algoEnDataset = false;
 					for (const vdc of valoresDC) {
 						// si existe el valor, lo guardo
-						if (medidasDC[splab][measure.id][evifn] && medidasDC[splab][measure.id][evifn][vdc]) {					
+						// una especie puede no tener clases diamétricas en algún inventario (p. ej. en el IFN2 las existencias van por
+						// especie real y las clases diamétricas siguen agrupadas por especie de cálculo)
+						if (medidasDC[splab] && medidasDC[splab][measure.id] && medidasDC[splab][measure.id][evifn]
+								&& medidasDC[splab][measure.id][evifn][vdc]) {					
 							// recupero el índice de la clase diamétrica
 							const ind = valoresDC.indexOf(vdc);
 							if (ds.data[ind]) // para el caso raro en que hay que sumar stock, e.g.: pifn3:40-716-A-3E
@@ -513,7 +514,7 @@ function renderDashboard(noTimedEvent) {
 				const ind = species.indexOf(sp);
 				const splab = Sesion.nomci? '<i>' + sp + '</i>' : sp;
 				let row = '<tr><th scope="col">' + splab + '</th>';
-				const med = medidasDC[sp][measure.id]; // ref
+				const med = (medidasDC[sp] && medidasDC[sp][measure.id]) || {}; // ref
 				for (const vdc of valoresDC) {
 					for (const ifnev of ifns) {
 						row += '<td class="text-center">';
@@ -1354,6 +1355,34 @@ function goBack() {
 	
 export { dashboardParcela };
 
+
+// COMPARABILIDAD ENTRE INVENTARIOS (dic-26)
+// La parcela de un inventario se compara con la del anterior según su clase (config.plotsNotComparable: en el IFN3, A4, A3E
+// y A2E, como semanticforest; en el IFN4, A4, pendiente de revisar con los forestales), y dos inventarios no consecutivos
+// sólo si lo son todos los pasos intermedios. piri es la parcela del foco, que enlaza con las de los demás inventarios
+function comparables(ev, foco, piri) {
+	const vs = config.ifnVersions;
+	const [i0, i1] = [vs.indexOf(ev), vs.indexOf(foco)].sort((a, b) => a - b);
+	if (i0 < 0)
+		return false;
+	for (let k = i0 + 1; k <= i1; k++) {
+		const v = vs[k];
+		let viri = v === foco? piri : Datos.parcinfos[piri]["plot" + v];
+		if (Array.isArray(viri))
+			viri = viri[0];
+		const pinfo = viri? Datos.parcinfos[viri] : null;
+		// sin la parcela intermedia, la cadena se rompe
+		if (!pinfo)
+			return false;
+		const nocomp = (config.plotsNotComparable || {})[v] || [];
+		if (nocomp.includes(codigoClaseParcela(pinfo)))
+			return false;
+		// la marca de semanticforest (IFN3 de clase A4, A3E o A2E) también vale
+		if (v === 'ifn3' && pinfo.notComparable)
+			return false;
+	}
+	return true;
+}
 
 // PARCELAS EN LA MISMA POSICIÓN ENTRE INVENTARIOS
 // parcela de referencia del dashboard: la del inventario más reciente con coordenadas

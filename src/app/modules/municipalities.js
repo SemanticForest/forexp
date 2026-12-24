@@ -212,10 +212,17 @@ async function cargarMunis() {
 		Layers.munis.eachLayer(layer => layer.setStyle(estiloMuni(layer.feature)));
 	}
 	// pinto los que faltan
+	let nuevos = 0;
 	for (const muni of munis) {
-		if (!municipiosPintados[muni.iri])
+		if (!municipiosPintados[muni.iri]) {
 			Layers.munis.addData({ type: 'Feature', geometry: muni.geoms[nivel], properties: { iri: muni.iri } });
+			nuevos++;
+		}
 	}
+	// los municipios van debajo de parcelas y árboles (comparten el renderer de canvas del mapa, que pinta y atiende
+	// los clics en el orden en que se añadieron las capas), como las provincias y las teselas
+	if (nuevos > 0)
+		Layers.munis.bringToBack();
 	// limpieza: quito de la capa los que han quedado lejos (a más de una vista de distancia), porque al cambiar de zoom
 	// Leaflet vuelve a proyectar todos los de la capa; siguen en Datos.munis y en la caché para cuando se vuelva
 	limpiarMunis(b.pad(1));
@@ -296,8 +303,8 @@ function colorMuni(muni, esBorde) {
 }
 function realceMuni(e) {
 	const sat = Sesion.estado.mapType === config.mapConfig.mapType[1];
+	// sin bringToFront: subiría el municipio por encima de las parcelas y dejaría de poder pulsarlas
 	e.target.setStyle({ weight: sat? 2.5 : 2, fillOpacity: sat? 0.2 : 0.65 });
-	e.target.bringToFront();
 }
 function quitarRealceMuni(e) {
 	const layer = e.target;

@@ -89,6 +89,9 @@
 	"zMaxCelda": 16,
 	"zStart": 7,
 	"zParcela": 9,
+	// dic-26: clases de parcela que hacen que una parcela no sea comparable con la del inventario anterior en el dashboard
+	// (IFN3: las de semanticforest; IFN4: rejón no localizado, pendiente de revisar con los forestales)
+	"plotsNotComparable": { "ifn3": ["A4", "A3E", "A2E"], "ifn4": ["A4"] },
 	// dic-26 (fase 6): nivel de geometría de los municipios según el zoom: L2 (1500 m, toda España) por debajo de zMunisL1,
 	// L1 (300 m) hasta zMunisL0 y L0 (la de semanticforest) desde ahí
 	"zMunisL1": 8,
