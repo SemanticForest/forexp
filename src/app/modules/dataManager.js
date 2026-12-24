@@ -391,6 +391,8 @@ async function getProvincesInfo() {
 				iri: val(row, 'nuts3'),
 				label: val(row, 'name'),
 				isPortuguese: true,
+				// superficie forestal (teselas de la clase 5 del COS2018), para el color de las regiones (dic-26)
+				forestSurfaceTotal: val(row, 'forestSurfaceHa')? Number(val(row, 'forestSurfaceHa')) : undefined,
 				geometry: geomToGeoJSON(val(row, 'geom'))
 			};
 			Datos.provs[prov.iri] = prov;
@@ -1019,6 +1021,9 @@ function procesarFilaParcela(row, ifn, puris) {
 		// clase y subclase de la parcela (A1, A4C, NN…; no en el IFN2), para el filtro del control de parcelas (dic-26)
 		if (val(row, 'plotClass'))
 			parcela.plotClass = val(row, 'plotClass');
+		// municipio base (IRI), para el popup (dic-26)
+		if (val(row, 'municipality'))
+			parcela.muni = val(row, 'municipality');
 	}
 	// existencias por hectárea de la especie de la fila (si existe)
 	const species = val(row, 'species');
@@ -1164,6 +1169,13 @@ async function discoverPlotsInCell(objcell, sesion) {
 		await processTrees(objcell.idtimeout, Datos.celdasParcelas[objcell.et], objcell.ifn, sesion);
 }
 
+// número de un valor que puede faltar (undefined si falta o no es un número)
+function numeroOpcional(v) {
+	if (v === undefined || v === null || v === '')
+		return undefined;
+	const n = Number(v);
+	return Number.isFinite(n) ? n : undefined;
+}
 // pie a partir de una fila de treesInPlots
 function filaArbol(row) {
 	const tree = {
@@ -1171,9 +1183,10 @@ function filaArbol(row) {
 		'plot': val(row, 'plot'),
 		'lat': Number(val(row, 'lat')),
 		'lng': Number(val(row, 'lng')),
-		'dbh1mm': Number(val(row, 'dbh1Mm')),
-		'dbh2mm': Number(val(row, 'dbh2Mm')),
-		'heightM': Number(val(row, 'heightM'))
+		// dic-26: sin valor queda undefined, no NaN (un pie sin altura daba NaN, que rompía la descarga en Excel)
+		'dbh1mm': numeroOpcional(val(row, 'dbh1Mm')),
+		'dbh2mm': numeroOpcional(val(row, 'dbh2Mm')),
+		'heightM': numeroOpcional(val(row, 'heightM'))
 	};
 	if (val(row, 'species'))
 		tree.species = val(row, 'species');

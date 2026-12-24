@@ -17,6 +17,7 @@ import { handlerFiltrarTaxon, handlerNombreCientifico, visualizarFiltrosTaxon, h
 	correspondenciaTaxon, correspondenciasExpuris } from './taxons.js';
 import { renderEntradaLugares, obtenerSugerenciasLugares, renderSugerenciasLugares, ajustarLugarfocus } from './places.js';
 import { ajustarPopupsProvincias, quitarProvincias } from './provinces.js';
+import { quitarMunis } from './municipalities.js';
 import { ajustarPopupsTeselas, quitarTeselas } from './patches.js';
 import { ajustarPopupsParcelas, quitarParcelas, inventariosSeguimiento, grupoClaseActivo } from './plots.js';
 import { ajustarPopupsArboles, quitarArboles } from './trees.js';
@@ -401,7 +402,7 @@ function incluirContenidoBotonLayers() {
 	document.getElementById('map-type-' + Sesion.estado.mapType).checked = true;
 	if (document.getElementById('map-details-' + Sesion.estado.mapDetails))
 		document.getElementById('map-details-' + Sesion.estado.mapDetails).checked = true;
-	else // p. ej. «munis», que aún no está en el control: automática
+	else // valor desconocido: automática
 		document.getElementById('map-details-auto').checked = true;
 	// nombre del mapa forestal del inventario activo
 	document.getElementById('label-forest-map').textContent = nombreMapaForestal();
@@ -491,8 +492,9 @@ function handleLayerChange() {
 		sendEvent( 'select_content', { content_type: 'map_type_' + Sesion.estado.mapType } );	
 		// llamo a actualizar el mapa base
 		actualizarMapaBase();
-		// quito las provincias para que las repinte con el nuevo estilo
+		// quito las provincias y los municipios para que los repinte con el nuevo estilo
 		quitarProvincias();
+		quitarMunis();
 		// quito las teselas para que las repinte con el nuevo estilo
 		quitarTeselas();
 		// quito los árboles para que repinte sus parcelas con el nuevo estilo

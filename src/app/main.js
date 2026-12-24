@@ -37,6 +37,7 @@ import { getUsesInfo, getCodesInfo, getTaxonsInfo, getProvincesInfo } from './mo
 import { cargarPanel, cargarBotonesMapa, actualizarIdiomaPanel } from './modules/mapControls.js';
 import { mapaMovido, finActualizarMapa, actualizarMapaBase } from './modules/map.js';
 import { inicializarProvincias, cargarProvincias, ajustarColorProvincias, ajustarPopupsProvincias } from './modules/provinces.js';
+import { inicializarMunis, ajustarMunis } from './modules/municipalities.js';
 import { inicializarTeselas, ajustarColorTeselas, ajustarPopupsTeselas } from './modules/patches.js';
 import { ajustarColorParcelas, ajustarPopupsParcelas } from './modules/plots.js';
 import { ajustarColorArboles, ajustarPopupsArboles } from './modules/trees.js';
@@ -334,6 +335,8 @@ async function inicializar() {
 	Layers.tess = inicializarTeselas();	
 	// INICIALIZO LayerGroup DE PROVINCIAS
 	Layers.provs = inicializarProvincias();
+	// INICIALIZO LayerGroup DE MUNICIPIOS (dic-26)
+	Layers.munis = inicializarMunis();
 	// INICIALIZO LayerGroup DE PARCELAS
 	Layers.parcs = new LayerGroup().addTo(Mimapa);	
 	// INICIALIZO LayerGroup DE ÁRBOLES
@@ -458,11 +461,26 @@ function cargarURL(inicial) {
 		for (let mappar in config.mapConfig)
 			Sesion.estado[mappar] = config.mapConfig[mappar][0];
 		Sesion.estado.ifn = config.ifnVersions[config.ifnVersions.length-1];
-		// asigno colores iniciales aleatoriamente
+		// asigno colores iniciales: los que eligió el usuario para cada posición (#1, #2…) en sesiones anteriores, guardados
+		// en el navegador (localStorage, no en la URL; dic-26), si siguen siendo válidos y no se repiten; el resto, al azar
+		let guardados = [];
+		try {
+			guardados = JSON.parse(localStorage.getItem('taxonesColores')) || [];
+		} catch (e) {
+			guardados = [];
+		}
 		for (let ind = 0 ; ind < config.maxTaxonFilters; ind++) {
-			const cols = config.coltxinds.filter(col => !Sesion.taxonesColores.includes(col));
-			const nind = Math.floor(Math.random() * cols.length);
-			Sesion.taxonesColores.push(cols[nind]);
+			const g = Array.isArray(guardados)? guardados[ind] : undefined;
+			if (config.coltxinds.includes(g) && !Sesion.taxonesColores.includes(g))
+				Sesion.taxonesColores.push(g);
+			else
+				Sesion.taxonesColores.push(undefined); // lo relleno después
+		}
+		for (let ind = 0 ; ind < config.maxTaxonFilters; ind++) {
+			if (Sesion.taxonesColores[ind] === undefined) {
+				const cols = config.coltxinds.filter(col => !Sesion.taxonesColores.includes(col));
+				Sesion.taxonesColores[ind] = cols[Math.floor(Math.random() * cols.length)];
+			}
 		}
 	}
 
@@ -631,6 +649,7 @@ function cargarURL(inicial) {
 				// actualización colores y popups provincias
 				ajustarColorProvincias();
 				ajustarPopupsProvincias();
+				ajustarMunis(true);
 
 				// dic-26 (Leaflet 2): con el dashboard el mapa estaba oculto (tamaño 0) y su centro se ha desplazado, así que:
 				// 1) guardo la localización de la sesión (la de la URL del mapa) antes de que la pise una actualización;

@@ -1,352 +1,385 @@
+/*
+   Forest Explorer: capa de municipios (dic-26, fase 6 de la v3)
+
+   - Geometrías: municipalitiesInBox de forestexp (territorio) por celdas de una rejilla de grados propia de cada nivel
+     de geometría (config.munisCellDeg), con el nivel según el zoom: L2 (simplificada a 1500 m) por debajo de
+     config.zMunisL1, L1 (300 m) hasta config.zMunisL0 y L0 (la de semanticforest) desde ahí. Cada fila trae también el
+     nombre y la provincia.
+   - Existencias: stockPerMunicipality del inventario activo para toda España de una vez (unas 8000 filas), para todas
+     las especies y para cada taxón seleccionado (los taxones los expande la API).
+   - Color: el criterio de las provincias (pies, escala lineal relativa, cada taxón con su paleta y mezclados), pero en
+     pies por hectárea forestal, para quitar el efecto del tamaño del municipio, y con el percentil 99 nacional de cada
+     taxón (entre los municipios donde está) como tope, para que un municipio extremo no aclare los demás; borde con
+     los colores de los taxones presentes, como las provincias.
+   - Popup: como el de provincia (superficie forestal, pies, área basimétrica, volúmenes y crecimiento, con el
+     porcentaje de cada taxón seleccionado).
+   - Nombres para el popup de parcela: municipalities(province), cargados al pintar parcelas (asegurarNombresMunis).
+*/
 import config from '../data/config.json';
 import dict from '../data/dictionary.json';
 import { provPopupTemplate } from '../data/htmlTemplates.js';
 
 import Mustache from 'mustache';
-
-import { Sesion, Datos, Layers } from '../main.js';
-import { Mimapa } from './map.js';
-import { numArbsTaxon, sumPropInfoTaxon } from './taxons.js';
-import { getLiteral, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang } from './util.js';
 import { GeoJSON } from 'leaflet';
 
+import { Sesion, Datos, Layers, Crafts } from '../main.js';
+import { Mimapa } from './map.js';
+import { getTaxonLabel } from './taxons.js';
+import { val, geomToGeoJSON } from './forestexp.js';
+import { getLiteral, getColor, getColorMix, getPreferredLang } from './util.js';
 
-let featmunis; // aquí guardo las features de los municipios (ver cargarMunis)
-let munispintados = false;
+
+// Datos.munis[iri] = { iri, name, province, bounds: [w, s, e, n], geoms: {nivel: GeoJSON} }
+// Datos.munistock[clave de inventario y taxón] = { filas: {municipio: { forestAreaHa, numberTrees, … }}, p99: pies/ha }
+const celdasMunis = {};		// promesas de las celdas cargadas, por nivel ("x_y")
+const existenciasMunis = {};	// promesas de las existencias cargadas ("ifn|taxón")
+const nombresMunis = {};	// promesas de los nombres cargados por provincia
+let nivelPintado;		// nivel de geometría de los municipios pintados
+let clavePintada;		// inventario y taxones con los que se pintaron
+let municipiosPintados = {};	// capa de cada municipio pintado (la guarda enCadaMuni)
+let visible = false;
+let peticion = 0;		// para descartar cargas que se han quedado viejas
+
 
 function inicializarMunis() {
-	// devuelvo la capa GEOJSON para los municipios
+	if (!Datos.munis)
+		Datos.munis = {};
+	if (!Datos.munistock)
+		Datos.munistock = {};
+	// capa GeoJSON de los municipios
 	return new GeoJSON(null, {
 		style: estiloMuni,
 		onEachFeature: enCadaMuni
 	}).addTo(Mimapa);
 }
 
-function cargarMunis(pintar) {
-	if (!featmunis) {
-		// preparo los datos en GeoJSON de los municipios
-		featmunis = [];
-		const muris = Object.keys(Datos.munis);
-		for (let muri of muris) {
-			let muni = Datos.munis[muri];
-			let mdata = {
-				"type": "Feature",
-				"properties" : {}
-			};
-			// sólo incluyo el municipio si hay geometría
-			if (muni.geometry) {
-				mdata.geometry = muni.geometry;
-				mdata.properties = muni;
-				// borro redundancia geometrías en properties
-				delete mdata.properties.geometry;				
-				featmunis.push(mdata);				
-			}		
-		}
-	}
-	if (pintar && Layers.munis.getLayers().length == 0) {
-		// cargo municipios en la capa
-		Layers.munis.addData(featmunis);
-		Layers.munis.bringToBack();
-		// pongo flag a true
-		munispintados = true;
-	}
+function ifnActivo() {
+	return Sesion.estado.ifn? Sesion.estado.ifn : config.ifnVersions[config.ifnVersions.length -1];
+}
+function nivelMunis(zoom) {
+	if (zoom < config.zMunisL1)
+		return 2;
+	else if (zoom < config.zMunisL0)
+		return 1;
+	return 0;
+}
+function claveDatos() {
+	return ifnActivo() + '|' + Sesion.taxones.join(',');
+}
+function clavesTaxon() {
+	return ['all', ...Sesion.taxones];
 }
 
-function ajustarColorMunis() {
-	if (munispintados) {
-		for (let fm of featmunis) {
-			let layer = Object.values(Layers.munis._layers).find((layer) => layer.feature.properties.iri === fm.properties.iri);
-			// reajusto colores
-			const colint = (Sesion.estado.mapType === config.mapConfig.mapType[1])?
-				config.colores[config.coltesimpind][6] : colorMuni(fm.properties, false);
-			const colext = (Sesion.estado.mapType === config.mapConfig.mapType[1])?
-				config.colores[config.coltesimpind][1] : colorMuni(fm.properties, true);
-			layer.setStyle( {fillColor: colint, color: colext} );
-		}
+
+// CARGA DE GEOMETRÍAS
+function cargarCeldaMunis(nivel, x, y) {
+	if (!celdasMunis[nivel])
+		celdasMunis[nivel] = {};
+	const id = x + '_' + y;
+	if (!celdasMunis[nivel][id]) {
+		const lado = config.munisCellDeg[nivel];
+		const objpars = { level: nivel, lngWest: x * lado, lngEast: (x + 1) * lado, latSouth: y * lado, latNorth: (y + 1) * lado,
+			limit: 10000, offset: 0 };
+		celdasMunis[nivel][id] = Crafts.getData(config.craftsConfig.queryMunicipalitiesInBox, objpars)
+			.then(datos => {
+				for (const row of datos.results.bindings) {
+					const iri = val(row, 'municipality');
+					let muni = Datos.munis[iri];
+					if (!muni)
+						muni = Datos.munis[iri] = { iri: iri, geoms: {} };
+					muni.name = val(row, 'name');
+					muni.province = val(row, 'province');
+					muni.bounds = ['west', 'south', 'east', 'north'].map(k => Number(val(row, k)));
+					if (!muni.geoms[nivel])
+						muni.geoms[nivel] = geomToGeoJSON(val(row, 'geom'));
+				}
+			})
+			.catch(error => {
+				// sin la celda: la vuelvo a pedir la próxima vez
+				delete celdasMunis[nivel][id];
+				console.error(error);
+			});
 	}
+	return celdasMunis[nivel][id];
 }
 
-function ajustarPopupsMunis() {
-	if (munispintados) {
-		for (let fm of featmunis) {
-			const layer = Object.values(Layers.munis._layers).find((layer) => layer.feature.properties.iri === fm.properties.iri);
-			// reajusto popup
-			layer.bindPopup(popupMuni(fm), {maxWidth: 800});
-		}
-	}
-}
 
-// ESTILOS MUNICIPIOS
-// preparo estilo polígonos
-function estiloMuni(fm) {
-	if (Sesion.estado.mapType === config.mapConfig.mapType[1]) // capa satélite
-	    return {
-			fillColor: config.colores[config.coltesimpind][6], // color de relleno  
-			weight: 1.5,
-			opacity: 1,
-			color: config.colores[config.coltesimpind][1],
-			dashArray: '1',
-			fillOpacity: 0.1
-		};
-	else 
-	    return {
-			fillColor: colorMuni(fm.properties, false), // color de relleno  
-			weight: 1,//2,
-			opacity: 1,
-			color: colorMuni(fm.properties, true),
-			dashArray: '1',
-			fillOpacity: 0.3 //0.4
-		};
-}
-function realceMuni(e) {
-	if (Sesion.zoom >= config.zMaxCelda) // TODO: comprobar si es mejor usar otro zoom alternativo
-		return; // no hay realce cuando el zoom es muy grande
-    const layer = e.target;
-	if (Sesion.estado.mapType === config.mapConfig.mapType[1]) // capa satélite
-		layer.setStyle({
-			weight: 3,
-			dashArray: '',
-			fillOpacity: 0.2
-		});	
-	else
-		layer.setStyle({
-			weight: 2,
-			dashArray: '',
-			fillOpacity: 0.4
-		});
-}
-function quitarRealceMuni(e) {
-    let layer = e.target;
-    if (e.type === "popupclose" || !(layer.getPopup() && layer.getPopup().isOpen()))
-	    Layers.munis.resetStyle(layer);
-}
-function enCadaMuni(feature, layer) {
-	// pongo popup
-	layer.bindPopup(popupMuni(feature), {maxWidth: 800})
-		.on({
-			popupopen: realceMuni,
-			popupclose: quitarRealceMuni
-		});
-	// eventos de realce y zoom
-    layer.on({
-        pointerover: realceMuni,
-        pointerout: quitarRealceMuni
-		//dblclick: zoomProvincia 
-    });
-}
-function popupMuni(feature) {
-	let prprops = feature.properties;
-		
-	// preparo plantilla para el mustache
-	let prtemp = {};
-	//prtemp.prov = feature.properties.province; // etiqueta con el nombre
-	prtemp.prov = getLiteral(feature.properties.label); // etiqueta con el nombre
-	
-	// incluyo tipo
-	prtemp.type = feature.properties.isPortuguese? getLiteral(dict.portugueseRegion) : getLiteral(dict.spanishProvince) ;
-	
-	// encabezado (especies)
-	prtemp.head = [];
-	prtemp.head.push('<th scope="col"></th>'); // primera celda del encabezado vacío
-	// taxones seleccionados (si los hay)
-	for (let tx of Sesion.taxones) {
-		let nesp = firstUppercase(getLiteral(Datos.taxones[tx].vulgarName, uriToLiteral(tx)));
-		// si hay nombre científico...
-		if (Sesion.nomci) {
-			nesp = firstUppercase(getLiteral(Datos.taxones[tx].scientificName,	nesp));
-			// en cursiva
-			nesp = '<i>' + nesp + '</i>';
-		}
-		prtemp.head.push( '<th scope="col" colspan="2">' + nesp + '</th>' );
-	}
-	// si no hay taxones seleccionados no pongo tabla
-	if (Sesion.taxones.length == 0)
-		prtemp.notabla = true;
-	// todos los taxones
-	prtemp.head.push( '<th scope="col">' + getLiteral(dict.all) + '</th>' );
-	// datos
-	prtemp.rows = [];	
-	
-	// datos de existencias
-	if (prprops.infoSpecies) {	
-		// convierto en array si hace falta para el análisis
-		const infosar = Array.isArray(prprops.infoSpecies)? prprops.infoSpecies : [prprops.infoSpecies];	
-		// preparo objetos para iterar
-		let objs = [];
-		objs.push( { "prop" : "numberTrees", "head" : getLiteral(dict.numbertrees) } );
-		objs.push( { "prop" : "basalArea", "head" : getLiteral(dict.basalarea) } );
-		objs.push( { "prop" : "volumeWithBark", "head" : getLiteral(dict.volumewithbark) } );
-		// itero
-		for (let obj of objs) {
-			let row = {};
-			row.head = obj.head;
-			row.els = [];
-			// suma total (con redondeo)
-			let sumtotal = Math.round(sumPropInfoTaxon(infosar, obj.prop, config.treeUri));
-			// taxones seleccionados (si los hay)
-			for (let tx of Sesion.taxones) {
-				// obtengo suma de la especies
-				let sumesp = sumPropInfoTaxon(infosar, obj.prop, tx);
-				if (sumesp != 0) {
-					const val = Number(sumesp).toLocaleString(getPreferredLang());
-					let valperc = '';
-					// pongo porcentaje
-					if (sumtotal > 0) {
-						const perc = 100 * sumesp / sumtotal;
-						valperc = ' (' + Number(perc.toFixed(1)).toLocaleString(getPreferredLang()) + '%)';				
+// CARGA DE EXISTENCIAS
+function cargarExistenciasMunis(ifn, taxon) {
+	const id = ifn + '|' + taxon;
+	if (!existenciasMunis[id]) {
+		const objpars = { ifn: ifn };
+		if (taxon !== 'all')
+			objpars.taxon = taxon;
+		existenciasMunis[id] = Crafts.getData(config.craftsConfig.queryStockMunis, objpars)
+			.then(datos => {
+				const filas = {};
+				for (const row of datos.results.bindings) {
+					const fila = {};
+					for (const k of ['forestAreaHa', 'numberTrees', 'basalAreaM2', 'volumeWithBarkM3', 'volumeWithoutBarkM3', 'annualIncrementM3']) {
+						const v = val(row, k);
+						if (v !== undefined)
+							fila[k] = Number(v);
 					}
-					row.els.push(val);
-					row.els.push(valperc);
+					filas[val(row, 'municipality')] = fila;
 				}
-				else {
-					row.els.push( '' );
-					row.els.push( '' );
-				}
-			}
-			// todos los taxones
-			row.els.push( Number(sumtotal.toFixed(1)).toLocaleString(getPreferredLang()) );
-			// incluyo fila
-			prtemp.rows.push(row);	
-		}
-	}	
-	// datos árboles
-	if (prprops.ntrees) {
-		let row = {};
-		row.head = getLiteral(dict.treesinv);
-		row.els = [];
-		// taxones seleccionados (si los hay)
-		for (let tx of Sesion.taxones) {
-			const narbs = numArbsTaxon(prprops.ntrees, tx);
-			if (narbs > 0) { // si hay árboles...
-				const val = Number(narbs).toLocaleString(getPreferredLang());
-				let valperc = '';
-				// pongo porcentaje de la especie si tengo el número de todos los árboles
-				const narbstot = numArbsTaxon(prprops.ntrees, config.treeUri);
-				if (narbstot > 0) {
-					const perc = 100 * narbs / narbstot;
-					valperc = '(' + Number(perc.toFixed(1)).toLocaleString(getPreferredLang()) + '%)';
-				}
-				row.els.push(val);
-				row.els.push(valperc);
-			}
-			else {
-				row.els.push( '' );
-				row.els.push( '' );
-			}
-		}
-		// todos los taxones
-		row.els.push( numArbsTaxon(prprops.ntrees, config.treeUri).toLocaleString(getPreferredLang()) );
-		// incluyo fila
-		prtemp.rows.push(row);
+				// tope de la escala: percentil 99 de los pies por hectárea forestal entre los municipios donde está el taxón
+				// (forestAreaHa es la superficie forestal de todo el municipio, también con taxón)
+				const dens = [];
+				for (const fila of Object.values(filas))
+					if (fila.forestAreaHa > 0 && fila.numberTrees > 0)
+						dens.push(fila.numberTrees / fila.forestAreaHa);
+				dens.sort((a, b) => a - b);
+				const p99 = dens.length > 0? dens[Math.floor(0.99 * (dens.length - 1))] : 0;
+				Datos.munistock[id] = { filas: filas, p99: p99 };
+			})
+			.catch(error => {
+				delete existenciasMunis[id];
+				console.error(error);
+			});
 	}
-	// datos parcelas
-	if (prprops.nallplots) {	
-		let row = {};
-		row.head = getLiteral(dict.plotsinv);
-		row.els = [];
-		// taxones seleccionados (si los hay)
-		for (let tx of Sesion.taxones) {
-			if (prprops.nplots && prprops.nplots[tx] && prprops.nplots[tx] > 0) { // si hay parcelas...
-				const val = Number(prprops.nplots[tx]).toLocaleString(getPreferredLang());
-				let valperc = '';
-				// pongo porcentaje de parcelas de la especie
-				if (prprops.nallplots > 0) {
-					const perc = 100 * prprops.nplots[tx] / prprops.nallplots;
-					valperc = '(' + Number(perc.toFixed(1)).toLocaleString(getPreferredLang()) + '%)';
-				}
-				row.els.push(val);
-			}
-			else
-				row.els.push( '' );			
-		}
-		// todas las especies
-		row.els.push( Number(prprops.nallplots).toLocaleString(getPreferredLang()) );
-		// incluyo fila
-		prtemp.rows.push(row);
-	}
-	
-	// ¿no hay datos?
-	if (prtemp.rows.length == 0)
-		prtemp.norows = true;
-	
-	// obtengo el tooltip y lo devuelvo
-	return Mustache.render(provPopupTemplate, prtemp);
+	return existenciasMunis[id];
 }
-function colorMuni(prprops, esBorde) {
-	// 2021-05-24 cambio en la manera de obtener el color, ahora me baso en infospecies para incluir a Portugal
-	let infosar = null;
-	if (prprops.infoSpecies)
-		infosar = Array.isArray(prprops.infoSpecies)? prprops.infoSpecies : [prprops.infoSpecies];
-	if (esBorde) {
-		let color = config.colores[config.colplotind][4]; // color por defecto
-		// si hay taxones seleccionados el color puede cambiar
-		if (Sesion.taxones.length > 0) {
-			// preparo colores a mezclar
-			let cols = [];
-			for (let ind = 0; ind < Sesion.taxones.length; ind++) {
-				if (infosar != null && sumPropInfoTaxon(infosar, "numberTrees", Sesion.taxones[ind]) > 0) {
-					const caux = config.colores[Sesion.taxonesColores[ind]][4];
-					cols.push(caux);
+function existencias(muni, taxon) {
+	const ex = Datos.munistock[ifnActivo() + '|' + taxon];
+	return ex? ex.filas[muni.iri] : undefined;
+}
+
+
+// NOMBRES (popup de parcela)
+function asegurarNombresMunis(provs) {
+	const promesas = [];
+	for (const prov of provs) {
+		if (!prov || nombresMunis[prov])
+			continue;
+		nombresMunis[prov] = Crafts.getData(config.craftsConfig.queryMunicipalities, { province: prov })
+			.then(datos => {
+				for (const row of datos.results.bindings) {
+					const iri = val(row, 'municipality');
+					if (!Datos.munis[iri])
+						Datos.munis[iri] = { iri: iri, geoms: {} };
+					Datos.munis[iri].name = val(row, 'name');
+					Datos.munis[iri].province = val(row, 'province');
 				}
-			}
-			// si hay algún color...
-			if (cols.length > 0)
-				color = getColorMix(cols);
-		}
-		return color;
+			})
+			.catch(error => {
+				delete nombresMunis[prov];
+				console.error(error);
+			});
+		promesas.push(nombresMunis[prov]);
 	}
-	else { // interior
-		let color = config.colores[config.colplotind][0]; // color por defecto
-		// si hay taxones seleccionados el color puede cambiar
-		if (Sesion.taxones.length > 0) {
-			// preparo colores a mezclar
-			let cols = [];
-			for (let ind = 0; ind < Sesion.taxones.length; ind++) {
-				if (infosar && sumPropInfoTaxon(infosar, "numberTrees", Sesion.taxones[ind]) > 0) {
-					// obtengo máximo de árboles de la especie en cuestión		
-					const lntrees = _.map(featprovs, function(ft) {
-						let num = 0;
-						if (ft.properties.infoSpecies) {
-							const isar = Array.isArray(ft.properties.infoSpecies)? ft.properties.infoSpecies : [ft.properties.infoSpecies];
-							num = sumPropInfoTaxon(isar, "numberTrees", Sesion.taxones[ind]);
-						}					
-						return num; 
-					});
-					const ntreesmax = _.max(lntrees);
-					// obtengo color y guardo
-					const caux = getColor(sumPropInfoTaxon(infosar, "numberTrees", Sesion.taxones[ind]), ntreesmax, config.colores[Sesion.taxonesColores[ind]]);
-					cols.push(caux);
-				}
-			}
-			// si hay algún color...
-			if (cols.length > 0)
-				color = getColorMix(cols);		
-		}
-		else { // sin especie seleccionada
-			if (infosar && sumPropInfoTaxon(infosar, "numberTrees", config.treeUri) > 0) {
-				// obtengo máximo de árboles
-				const lntrees = _.map(featprovs, function(ft) {
-					let num = 0;
-					if (ft.properties.infoSpecies) {
-						const isar = Array.isArray(ft.properties.infoSpecies)? ft.properties.infoSpecies : [ft.properties.infoSpecies];
-						num = sumPropInfoTaxon(isar, "numberTrees", config.treeUri);
-					}					
-					return num; 
-				});
-				const ntreesmax = _.max(lntrees);
-				color = getColor(sumPropInfoTaxon(infosar, "numberTrees", config.treeUri), ntreesmax, config.colores[config.colplotind]);
-			}
-		}		
-		return color;
+	return Promise.all(promesas);
+}
+function nombreMunicipio(iri) {
+	return Datos.munis && Datos.munis[iri]? Datos.munis[iri].name : undefined;
+}
+
+
+// PINTADO
+async function cargarMunis() {
+	visible = true;
+	const mipeticion = ++peticion;
+	const nivel = nivelMunis(Sesion.zoom);
+	// con otro nivel de geometría, vuelvo a pintar desde cero
+	if (nivel !== nivelPintado) {
+		Layers.munis.clearLayers();
+		municipiosPintados = {};
+		nivelPintado = nivel;
 	}
+	// celdas de la vista
+	const lado = config.munisCellDeg[nivel];
+	const b = Mimapa.getBounds();
+	const promesas = [];
+	for (let x = Math.floor(b.getWest() / lado); x <= Math.floor(b.getEast() / lado); x++)
+		for (let y = Math.floor(b.getSouth() / lado); y <= Math.floor(b.getNorth() / lado); y++)
+			promesas.push(cargarCeldaMunis(nivel, x, y));
+	await Promise.all(promesas);
+	if (mipeticion !== peticion || !visible)
+		return;
+	// municipios a la vista con geometría de este nivel
+	const vista = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+	const munis = Object.values(Datos.munis).filter(m => m.geoms[nivel] && m.bounds
+		&& m.bounds[0] <= vista[2] && m.bounds[2] >= vista[0] && m.bounds[1] <= vista[3] && m.bounds[3] >= vista[1]);
+	// existencias de toda España (inventario activo, todas las especies y cada taxón)
+	const ifn = ifnActivo();
+	await Promise.all(clavesTaxon().map(taxon => cargarExistenciasMunis(ifn, taxon)));
+	if (mipeticion !== peticion || !visible || nivel !== nivelPintado)
+		return;
+	// si han cambiado el inventario o los taxones, reajusto los ya pintados
+	const clave = claveDatos();
+	if (clave !== clavePintada) {
+		clavePintada = clave;
+		Layers.munis.eachLayer(layer => layer.setStyle(estiloMuni(layer.feature)));
+	}
+	// pinto los que faltan
+	for (const muni of munis) {
+		if (!municipiosPintados[muni.iri])
+			Layers.munis.addData({ type: 'Feature', geometry: muni.geoms[nivel], properties: { iri: muni.iri } });
+	}
+	// limpieza: quito de la capa los que han quedado lejos (a más de una vista de distancia), porque al cambiar de zoom
+	// Leaflet vuelve a proyectar todos los de la capa; siguen en Datos.munis y en la caché para cuando se vuelva
+	limpiarMunis(b.pad(1));
+}
+function limpiarMunis(lejos) {
+	const [w, s, e, n] = [lejos.getWest(), lejos.getSouth(), lejos.getEast(), lejos.getNorth()];
+	for (const [iri, layer] of Object.entries(municipiosPintados)) {
+		const m = Datos.munis[iri];
+		if (!m || !m.bounds || m.bounds[0] > e || m.bounds[2] < w || m.bounds[1] > n || m.bounds[3] < s) {
+			// si tiene el popup abierto, lo dejo
+			if (layer.getPopup() && layer.getPopup().isOpen())
+				continue;
+			Layers.munis.removeLayer(layer);
+			delete municipiosPintados[iri];
+		}
+	}
+}
+
+// cambio de taxones o de estilo: recargo y repinto si la capa está a la vista
+function ajustarMunis(restilar) {
+	if (!visible)
+		return;
+	if (restilar)
+		clavePintada = undefined;
+	cargarMunis();
 }
 
 function quitarMunis() {
-	// quito capa de provincias
-	Layers.munis.clearLayers();
-	Layers.munis.bringToBack();
-	// pongo flag a falso
-	Sesion.munisCargados = false;
+	visible = false;
+	peticion++;
+	if (Layers.munis)
+		Layers.munis.clearLayers();
+	municipiosPintados = {};
+	nivelPintado = undefined;
+	clavePintada = undefined;
 }
 
-export { featmunis, inicializarMunis, cargarMunis, ajustarColorMunis, ajustarPopupsMunis, quitarMunis };
+
+// ESTILOS
+function piesHa(muni, taxon) {
+	const total = existencias(muni, 'all');
+	const ex = existencias(muni, taxon);
+	if (!total || !ex || !(total.forestAreaHa > 0))
+		return 0;
+	return ex.numberTrees / total.forestAreaHa;
+}
+function topeEscala(taxon) {
+	const ex = Datos.munistock[ifnActivo() + '|' + taxon];
+	return ex && ex.p99 > 0? ex.p99 : 1;
+}
+function estiloMuni(feature) {
+	const sat = Sesion.estado.mapType === config.mapConfig.mapType[1]; // capa satélite
+	if (sat)
+		return { fillColor: config.colores[config.coltesimpind][6], weight: 1, opacity: 1,
+			color: config.colores[config.coltesimpind][1], fillOpacity: 0.1 };
+	const muni = Datos.munis[feature.properties.iri];
+	return {
+		fillColor: colorMuni(muni, false),
+		weight: 0.6,
+		opacity: 1,
+		color: colorMuni(muni, true),
+		fillOpacity: 0.5
+	};
+}
+function colorMuni(muni, esBorde) {
+	if (Sesion.taxones.length == 0)
+		return esBorde? config.colores[config.colplotind][5] : getColor(piesHa(muni, 'all'), topeEscala('all'), config.colores[config.colplotind]);
+	const cols = [];
+	for (let ind = 0; ind < Sesion.taxones.length; ind++) {
+		const tx = Sesion.taxones[ind];
+		const v = piesHa(muni, tx);
+		if (v > 0)
+			cols.push(esBorde? config.colores[Sesion.taxonesColores[ind]][5] : getColor(v, topeEscala(tx), config.colores[Sesion.taxonesColores[ind]]));
+	}
+	if (cols.length == 0) // sin ninguno de los taxones
+		return esBorde? config.colores[config.colplotind][3] : config.colores[config.colplotind][0];
+	return getColorMix(cols);
+}
+function realceMuni(e) {
+	const sat = Sesion.estado.mapType === config.mapConfig.mapType[1];
+	e.target.setStyle({ weight: sat? 2.5 : 2, fillOpacity: sat? 0.2 : 0.65 });
+	e.target.bringToFront();
+}
+function quitarRealceMuni(e) {
+	const layer = e.target;
+	if (e.type === "popupclose" || !(layer.getPopup() && layer.getPopup().isOpen()))
+		Layers.munis.resetStyle(layer);
+}
+function enCadaMuni(feature, layer) {
+	municipiosPintados[feature.properties.iri] = layer;
+	// el popup se genera al abrirlo, con los datos de ese momento
+	layer.bindPopup(l => popupMuni(Datos.munis[l.feature.properties.iri]), {maxWidth: 800})
+		.on({
+			popupopen: realceMuni,
+			popupclose: quitarRealceMuni,
+			pointerover: realceMuni,
+			pointerout: quitarRealceMuni
+		});
+}
+
+
+// POPUP
+function formatear(v) {
+	return Number(v).toLocaleString(getPreferredLang());
+}
+function popupMuni(muni) {
+	const ifn = ifnActivo();
+	const temp = {};
+	temp.prov = muni.name? muni.name : getLiteral(dict.municipalityType); // los condominios no tienen nombre
+	temp.source = getLiteral(dict["source" + ifn]);
+	temp.type = getLiteral(dict.municipalityType);
+	if (muni.province && Datos.provs[muni.province] && Datos.provs[muni.province].label)
+		temp.type += ', ' + getLiteral(dict.provinceof) + ' ' + getLiteral(Datos.provs[muni.province].label);
+	// encabezado
+	temp.head = ['<th scope="col"></th>'];
+	for (const tx of Sesion.taxones)
+		temp.head.push('<th scope="col" colspan="2" class="text-end">' + getTaxonLabel(tx, Sesion.nomci, true) + '</th>');
+	if (Sesion.taxones.length == 0)
+		temp.notabla = true;
+	temp.head.push('<th scope="col" class="text-end">' + getLiteral(dict.all) + '</th>');
+	temp.rows = [];
+	const total = existencias(muni, 'all');
+	if (total && total.forestAreaHa > 0) {
+		const filas = [
+			{ prop: 'forestAreaHa', head: getLiteral(dict.forestSurfaceHa), soloTotal: true },
+			{ prop: 'numberTrees', head: getLiteral(dict.numbertrees) },
+			{ prop: 'piesHa', head: getLiteral(dict.numberTreesPerForestHa), decimales: 1 },
+			{ prop: 'basalAreaM2', head: getLiteral(dict.basalareaM2) },
+			{ prop: 'volumeWithBarkM3', head: getLiteral(dict.volumewithbarkM3) },
+			{ prop: 'volumeWithoutBarkM3', head: getLiteral(dict.volumewithoutbarkM3) },
+			{ prop: 'annualIncrementM3', head: getLiteral(dict.annualIncrementM3) },
+			{ prop: 'vccHa', head: getLiteral(dict.volumeWithBarkPerForestHa), decimales: 1 }
+		];
+		for (const f of filas) {
+			const valor = (ex) => f.prop === 'vccHa'? ex.volumeWithBarkM3 / total.forestAreaHa
+				: f.prop === 'piesHa'? ex.numberTrees / total.forestAreaHa : ex[f.prop];
+			const vtotal = valor(total);
+			if (vtotal === undefined || isNaN(vtotal)) // p. ej. el crecimiento en el IFN2
+				continue;
+			const redondeo = (v) => f.decimales? Math.round(v * 10) / 10 : Math.round(v);
+			const row = { head: f.head, els: [] };
+			for (const tx of Sesion.taxones) {
+				const ex = existencias(muni, tx);
+				const v = ex && !f.soloTotal? valor(ex) : undefined;
+				if (v) {
+					row.els.push(formatear(redondeo(v)));
+					row.els.push(vtotal > 0? ' (' + formatear(Number((100 * v / vtotal).toFixed(1))) + '%)' : '');
+				}
+				else {
+					row.els.push('');
+					row.els.push('');
+				}
+			}
+			row.els.push(formatear(redondeo(vtotal)));
+			temp.rows.push(row);
+		}
+	}
+	else
+		temp.notabla = true;
+	// sin superficie forestal en el inventario (o sin datos todavía)
+	if (temp.rows.length == 0)
+		temp.dataCapture = getLiteral(dict.noForestStock);
+	return Mustache.render(provPopupTemplate, temp);
+}
+
+
+export { inicializarMunis, cargarMunis, ajustarMunis, quitarMunis, asegurarNombresMunis, nombreMunicipio };

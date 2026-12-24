@@ -153,19 +153,21 @@ function colorTesela(tesela, esBorde) {
 		ind1 = esBorde? nivBorde : 5;
 	}
 	else if (config.grassuse && Datos.usos[config.grassuse] && Datos.usos[config.grassuse].expuris.find(uuri => tesusos.includes(uuri))) { // pastos
-		ind0 = config.coltespasind; // teal (color homogéneo de los pastos de todos los mapas)
-		ind1 = esBorde? nivBorde : nivNormal;
+		ind0 = config.coltespasind; // salvia (color homogéneo de los pastos de todos los mapas; dic-26)
+		ind1 = esBorde? 4 : 3; // la salvia es poco saturada: un tono más que los demás usos
 	}
 	else if (Datos.usos[config.treelessuse].expuris.find(uuri => tesusos.includes(uuri))) { // uso sin árboles
 		ind0 = config.coltesforind; // verde (color de teselas de monte)
 		ind1 = esBorde? nivBorde : 1; // verde muy claro
 	}
-	else if (Datos.usos[config.agricuse].expuris.find(uuri => tesusos.includes(uuri))) // uso agrícola
-		ind0 = config.coltesagrind; // naranja
+	else if (Datos.usos[config.agricuse].expuris.find(uuri => tesusos.includes(uuri))) { // uso agrícola
+		ind0 = config.coltesagrind; // arena (dic-26)
+		ind1 = esBorde? nivBorde : nivNormal;
+	}
 	else if (Datos.usos[config.impruse].expuris.find(uuri => tesusos.includes(uuri))) // improductivo
 		ind0 = config.coltesimpind; // gris
 	else if (Datos.usos[config.wetlanduse].expuris.find(uuri => tesusos.includes(uuri))) // humedal-agua
-		ind0 = config.colteshumind; // celeste
+		ind0 = config.colteshumind; // azul
 	
 	// devuelvo color
 	return config.colores[ind0][ind1];

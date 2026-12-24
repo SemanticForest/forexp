@@ -454,6 +454,9 @@ function updateHTMLtemplates() {
 	plotPopupTemplate =
 	'<div iri="{{{piri}}}" class="m-0 p-0 popup plot"> \
 		<strong>{{plot}}</strong> <span class="fw-light">({{{source}}})</span> \
+		{{#muni}} \
+			<br><span class="fw-light">{{.}}</span> \
+		{{/muni}} \
 		{{#prov}} \
 			<br><span class="fw-light">{{.}}</span> \
 		{{/prov}} \
@@ -592,6 +595,13 @@ function updateHTMLtemplates() {
 						<img src="'+urlImagesLayers[5]+'" class="img-fluid rounded" alt="..."> \
 					</label> \
 					<div class="text-nowrap">' + getLiteral(dict.regions) + '</div> \
+				</div> \
+				<div class="col form-check px-1 px-sm-2"> \
+					<input class="btn-check micheckmapa" type="radio" name="mapDetails" id="map-details-munis" value="munis"> \
+					<label class="btn" for="map-details-munis"> \
+						<img src="'+urlImagesLayers[6]+'" class="img-fluid rounded" alt="..."> \
+					</label> \
+					<div class="text-nowrap">' + getLiteral(dict.municipalities) + '</div> \
 				</div> \
 			</div> \
 		</div> \
@@ -858,6 +868,9 @@ function updateHTMLtemplates() {
 				<input type="radio" class="btn-check radio-format" name="format" id="XLSX" autocomplete="off"> \
 				<label class="btn btn-outline-primary" for="XLSX">XLSX</label> \
 			</div> \
+			{{#plotsFiltered}} \
+			<div class="mt-2 text-secondary"><i class="bi bi-funnel-fill"></i> '+getLiteral(dict.downloadPlotsFiltered)+'</div> \
+			{{/plotsFiltered}} \
 			<div id="downloadNoFormat"><strong>'+getLiteral(dict.downloadNoFormat)+'</strong></div> \
 		{{/nodata}} \
 	</div>';

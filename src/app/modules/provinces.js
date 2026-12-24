@@ -298,62 +298,43 @@ function colorProvincia(prprops, esBorde) {
 		return color;
 	}
 	else { // interior
+		// dic-26: pies por hectárea forestal (la superficie forestal oficial de la provincia o, en Portugal, la de las teselas
+		// de la clase 5 del COS2018), para quitar el efecto del tamaño, cada taxón contra el máximo de las provincias en
+		// escala lineal y con su paleta, mezclados; sin taxones, todas las especies con la paleta por defecto
 		let color = config.colores[config.colplotind][0]; // color por defecto
-		// si hay taxones seleccionados el color puede cambiar
-		if (infosar && Sesion.taxones.length > 0) {
-			// preparo colores a mezclar
-			let cols = [];
-			for (let ind = 0; ind < Sesion.taxones.length; ind++) {
-				// obtengo suma de la especies
-				let sumesp = sumPropInfoTaxon(infosar, "numberTrees", Sesion.taxones[ind]);
-				// CASO PORTUGUÉS: mapeo del IFN3 a otros inventarios
-				if (!prprops[ifn] && ifn !== "ifn3") {
-					// obtengo array con los mapeos
-					const txpt = correspondenciaTaxonMulti( [Sesion.taxones[ind]], "ifn3");
-					// calculo suma
-					sumesp = 0;
-					for (const txptel of txpt)
-						sumesp += sumPropInfoTaxon(infosar, "numberTrees", txptel);				
-				}			
-				if (sumesp > 0) {
-					// obtengo máximo de árboles de la especie en cuestión		
-					const lntrees = featprovs.map(function(ft) {
-						let num = 0;
-						const ftInfoSpecies = ft.properties[ifn]? ft.properties[ifn].infoSpecies : ft.properties.infoSpecies;
-						if (ftInfoSpecies) {
-							const isar = Array.isArray(ftInfoSpecies)? ftInfoSpecies : [ftInfoSpecies];
-							num = sumPropInfoTaxon(isar, "numberTrees", Sesion.taxones[ind]);
-						}					
-						return num; 
-					});
-					const ntreesmax = Math.max(...lntrees);
-					// obtengo color y guardo
-					const caux = getColor(sumesp, ntreesmax, config.colores[Sesion.taxonesColores[ind]]);
-					cols.push(caux);
-				}
+		const taxones = Sesion.taxones.length > 0? Sesion.taxones : [config.treeUri];
+		const cols = [];
+		for (let ind = 0; ind < taxones.length; ind++) {
+			const dens = densidadProvincia(prprops, taxones[ind], ifn);
+			if (dens > 0) {
+				const max = Math.max(...featprovs.map(ft => densidadProvincia(ft.properties, taxones[ind], ifn)));
+				const paleta = Sesion.taxones.length > 0? config.colores[Sesion.taxonesColores[ind]] : config.colores[config.colplotind];
+				cols.push(getColor(dens, max, paleta));
 			}
-			// si hay algún color...
-			if (cols.length > 0)
-				color = getColorMix(cols);		
 		}
-		else { // sin especie seleccionada
-			if (infosar && sumPropInfoTaxon(infosar, "numberTrees", config.treeUri) > 0) {
-				// obtengo máximo de árboles
-				const lntrees = featprovs.map(function(ft) {
-					let num = 0;
-					const ftInfoSpecies = ft.properties[ifn]? ft.properties[ifn].infoSpecies : ft.properties.infoSpecies;
-					if (ftInfoSpecies) {
-						const isar = Array.isArray(ftInfoSpecies)? ftInfoSpecies : [ftInfoSpecies];
-						num = sumPropInfoTaxon(isar, "numberTrees", config.treeUri);
-					}					
-					return num; 
-				});
-				const ntreesmax = Math.max(...lntrees);
-				color = getColor(sumPropInfoTaxon(infosar, "numberTrees", config.treeUri), ntreesmax, config.colores[config.colplotind]);
-			}
-		}		
+		if (cols.length > 0)
+			color = getColorMix(cols);
 		return color;
 	}
+}
+// pies por hectárea forestal de un taxón en una provincia o región portuguesa (dic-26)
+function densidadProvincia(prprops, tx, ifn) {
+	const infoSpecies = prprops[ifn]? prprops[ifn].infoSpecies : prprops.infoSpecies;
+	if (!infoSpecies)
+		return 0;
+	const infosar = Array.isArray(infoSpecies)? infoSpecies : [infoSpecies];
+	const sup = prprops[ifn]? prprops[ifn].forestSurfaceTotal : prprops.forestSurfaceTotal;
+	if (!(sup > 0))
+		return 0;
+	let pies = 0;
+	// CASO PORTUGUÉS: mapeo del IFN3 a otros inventarios
+	if (!prprops[ifn] && ifn !== "ifn3" && tx !== config.treeUri) {
+		for (const txpt of correspondenciaTaxonMulti([tx], "ifn3"))
+			pies += sumPropInfoTaxon(infosar, "numberTrees", txpt);
+	}
+	else
+		pies = sumPropInfoTaxon(infosar, "numberTrees", tx);
+	return pies / sup;
 }
 
 function quitarProvincias() {

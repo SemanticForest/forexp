@@ -6,11 +6,13 @@ import { plotPopupTemplate } from '../data/htmlTemplates.js';
 import Mustache from 'mustache';
 import { Circle } from './leaflet.circle-sector.js';
 
-import { Sesion, Datos, Layers } from '../main.js';
+import { Sesion, Datos, Layers, Crafts } from '../main.js';
 import { Mimapa } from './map.js';
 import { sumMeasureTaxon, sumPropInfoTaxon, getTaxonLabel } from './taxons.js';
+import { asegurarNombresMunis, nombreMunicipio } from './municipalities.js';
 import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang, applyPrefix } from './util.js';
 import { LatLng } from 'leaflet';
+import { val } from './forestexp.js';
 
 // filtro del control de parcelas (dic-26, fase 5), que se guarda en la URL y se traslada al cambiar de inventario:
 // - seguimiento (plotsIn): los inventarios en que tiene que estar medida la parcela, además del activo ("ifn2-ifn4"…)
@@ -72,6 +74,42 @@ function pasaFiltroPar(plot, par, tx) {
 }
 
 // rehago teniendo en cuenta los filtros de taxón: Sesion.taxonesFiltros
+// ESCALA DE COLOR (dic-26): pies por hectárea de la parcela en escala de raíz cuadrada (la densidad de las parcelas está
+// muy sesgada: en el IFN4, mediana 387 pies/ha y percentil 99 de 2444), con el percentil 99 nacional de cada taxón e
+// inventario como tope (plotDensityPerTaxon; Plantae para todas las especies) y config.ntSatParcela mientras no llega
+const topesParcelas = {};	// ifn -> { taxón: p99 }
+const cargandoTopes = {};
+function cargarTopesParcelas(ifn) {
+	if (cargandoTopes[ifn])
+		return;
+	cargandoTopes[ifn] = Crafts.getData(config.craftsConfig.queryPlotDensity, { ifn: ifn })
+		.then(datos => {
+			const topes = {};
+			for (const row of datos.results.bindings)
+				topes[val(row, 'taxon')] = Number(val(row, 'p99NumberTreesPerHa'));
+			topesParcelas[ifn] = topes;
+			// recoloreo las parcelas ya pintadas de ese inventario
+			const puris = Object.keys(Sesion.parPintadas).filter(puri => Datos.parcelas[puri] && Datos.parcelas[puri].ifn === ifn);
+			if (puris.length > 0)
+				ajustarColorParcelas(puris);
+		})
+		.catch(error => {
+			delete cargandoTopes[ifn];
+			console.error(error);
+		});
+}
+function topeParcela(ifn, tx) {
+	if (!topesParcelas[ifn]) {
+		cargarTopesParcelas(ifn);
+		return config.ntSatParcela;
+	}
+	const tope = topesParcelas[ifn][tx === config.treeUri? config.txPlantae : tx];
+	return tope > 0? tope : config.ntSatParcela;
+}
+function colorDensidad(nt, ifn, tx, colores) {
+	return getColor(Math.sqrt(Math.min(nt / topeParcela(ifn, tx), 1)), 1, colores);
+}
+
 function colorParcela(plot) {
 	if (Sesion.taxones.length == 0) {
 		// miro si hay filtro de treeUri
@@ -79,7 +117,7 @@ function colorParcela(plot) {
 			return { colext: config.coloutext, colint: config.coloutint }; // no pasa el filtro
 		else 
 			return { colext: config.colores[config.colplotind][8],
-				colint: getColor(sumMeasureTaxon(plot.nt, config.treeUri), config.ntSatParcela, config.colores[config.colplotind]) };	
+				colint: colorDensidad(sumMeasureTaxon(plot.nt, config.treeUri), plot.ifn, config.treeUri, config.colores[config.colplotind]) };	
 				//colint: getColor(numArbsTaxon(plot.ntrees, config.treeUri), config.arbsSatParcela, config.colores[config.colplotind]) };	
 	}
 	else {
@@ -93,7 +131,7 @@ function colorParcela(plot) {
 			if (nttx > 0 && pasaFiltroParcela(plot, tx)) {
 				// incluyo colores
 				colext.push( config.colores[Sesion.taxonesColores[ind]][8] );
-				colint.push( getColor(nttx, config.ntSatParcela, config.colores[Sesion.taxonesColores[ind]]) );			
+				colint.push( colorDensidad(nttx, plot.ifn, tx, config.colores[Sesion.taxonesColores[ind]]) );			
 			}
 		}
 		// actúo según el resultado
@@ -221,6 +259,10 @@ function pintarParcelas(puris) {
 			numparcelas++;
 		}
 	}
+	// nombres de los municipios de las parcelas para sus popups (dic-26): cuando lleguen, marco los popups para regenerarlos
+	const sinNombre = puris.filter(puri => Datos.parcelas[puri] && Datos.parcelas[puri].muni && !nombreMunicipio(Datos.parcelas[puri].muni));
+	if (sinNombre.length > 0)
+		asegurarNombresMunis([...new Set(sinNombre.map(puri => Datos.parcelas[puri].prov))]).then(() => ajustarPopupsParcelas(sinNombre));
 	return numparcelas;
 }
 
@@ -265,6 +307,9 @@ function popupParcela(plot) {
 	const otros = config.ifnVersions.filter(ifnev => ifnev !== plot.ifn && plot["plot" + ifnev]);
 	if (otros.length > 0)
 		parctemp.otherInvs = getLiteral(dict.otherinvs) + ": " + otros.map(o => getLiteral(dict[o.toUpperCase()])).join(", ");
+	// municipio (su nombre se carga al pintar las parcelas; dic-26)
+	if (plot.muni && nombreMunicipio(plot.muni))
+		parctemp.muni = getLiteral(dict.municipalityof) + ' ' + nombreMunicipio(plot.muni);
 	// provincia
 	if (plot.prov && Datos.provs[plot.prov]) {
 		if (Datos.provs[plot.prov].label)

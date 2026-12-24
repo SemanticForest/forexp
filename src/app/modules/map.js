@@ -10,6 +10,7 @@ import { getLiteral} from './util.js';
 import { getGrid, getGridBounds } from './grid.js';
 import { discoverPatchesInCell, processPatches, discoverPlotsInCell, teselaVisibleEnZoom } from './dataManager.js';
 import { pintarProvincias, quitarProvincias } from './provinces.js';
+import { cargarMunis, quitarMunis } from './municipalities.js';
 import { pintarTeselas, quitarTeselas, popupTesela } from './patches.js';
 import { pintarParcelas, quitarParcelas, popupParcela, ajustarColorParcelas } from './plots.js';
 import { pintarArboles, quitarArboles } from './trees.js';
@@ -283,16 +284,13 @@ async function actualizarMapa() {
 	else
 		quitarProvincias();
 	
-	/*
 	//
-	// MUNICIPIOS
+	// MUNICIPIOS (dic-26, fase 6): sólo con la capa «Municipios», en cualquier zoom (el nivel de geometría va con el zoom)
 	//
-	// detecto si hay que mostrar los municipios o no
-	// en modo automático con el mapa base satélite muestro los municipios a partir del zoom config.zParcela
-	if (Sesion.estado.mapDetails === "munis" || (Sesion.estado.mapDetails === "auto" && Sesion.estado.mapType === "satellite" && Sesion.zoom >= config.zParcela))
-		cargarMunis(true);
+	if (Sesion.estado.mapDetails === "munis")
+		cargarMunis(); // asíncrona: no espero
 	else
-		quitarMunis();*/
+		quitarMunis();
 		
 	//
 	// TESELAS

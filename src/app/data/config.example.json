@@ -89,6 +89,12 @@
 	"zMaxCelda": 16,
 	"zStart": 7,
 	"zParcela": 9,
+	// dic-26 (fase 6): nivel de geometría de los municipios según el zoom: L2 (1500 m, toda España) por debajo de zMunisL1,
+	// L1 (300 m) hasta zMunisL0 y L0 (la de semanticforest) desde ahí
+	"zMunisL1": 8,
+	"zMunisL0": 11,
+	// lado (grados) de las celdas en que se piden los municipios de cada nivel (L0, L1, L2)
+	"munisCellDeg": [0.25, 1, 4],
 	"zParcelaMulti": 11,
 	"zLugar": 12,
 	"zCambioCapaTeselas": 12,
@@ -119,6 +125,12 @@
 		"queryPlotsinbox": '/query?id=plotsInBox{{#ifn2}}&ifn2=true{{/ifn2}}{{#ifn3}}&ifn3=true{{/ifn3}}{{#ifn4}}&ifn4=true{{/ifn4}}&lngWest={{{lngWest}}}&lngEast={{{lngEast}}}&latSouth={{{latSouth}}}&latNorth={{{latNorth}}}&limit={{{limit}}}&offset={{{offset}}}',
 		"queryTreesinplots": '/query?id=treesInPlots{{#ifn2}}&ifn2=true{{/ifn2}}{{#ifn3}}&ifn3=true{{/ifn3}}{{#ifn4}}&ifn4=true{{/ifn4}}{{#plots}}&plots={{{.}}}{{/plots}}',
 		"queryTreeLinks": '/query?id=treeLinksIfn4{{#plots}}&plots={{{.}}}{{/plots}}',
+		// dic-26 (fase 6): municipios (geometrías por niveles y existencias del inventario activo)
+		"queryMunicipalitiesInBox": '/query?id=municipalitiesInBox&level={{{level}}}&lngWest={{{lngWest}}}&lngEast={{{lngEast}}}&latSouth={{{latSouth}}}&latNorth={{{latNorth}}}&limit={{{limit}}}&offset={{{offset}}}',
+		"queryStockMunis": '/query?id=stockPerMunicipality&{{{ifn}}}=true{{#province}}&province={{{province}}}{{/province}}{{#taxon}}&taxon={{{taxon}}}{{/taxon}}',
+		"queryMunicipalities": '/query?id=municipalities&province={{{province}}}',
+		// dic-26: percentil 99 de los pies/ha de las parcelas de cada taxón (tope de la escala de color de las parcelas)
+		"queryPlotDensity": '/query?id=plotDensityPerTaxon&{{{ifn}}}=true',
 		"queryPatchesOfPlots": '/query?id={{{queryName}}}{{#plots}}&plots={{{.}}}{{/plots}}',
 		"resourceTemplate": '/resource?id={{{id}}}&iri={{{iri}}}',
 		"resourcesTemplate": '/resources?id={{{id}}}{{#iris}}&iris={{{.}}}{{/iris}}{{#ns}}&ns={{{ns}}}{{/ns}}{{#nspref}}&nspref={{{nspref}}}{{/nspref}}'
@@ -303,6 +315,7 @@
 	"radioParcelaN1": 10,
 	"radioParcelaN2": 15,
 	"radioParcelaN3": 25,
+	// tope de la escala de color de las parcelas (pies/ha) mientras no llega el percentil 99 de cada taxón (dic-26)
 	"ntSatParcela": 1500,
 	
 	"colores": [
@@ -312,24 +325,32 @@
 		['#FFF3E0', '#FFE0B2', '#FFCC80', '#FFB74D', '#FFA726', '#FF9800', '#FB8C00', '#F57C00', '#EF6C00', '#E65100'],
 		['#E3F2FD', '#BBDEFB', '#90CAF9', '#64B5F6', '#42A5F5', '#2196F3', '#1E88E5', '#1976D2', '#1565C0', '#0D47A1'],
 
-		['#FCE4EC', '#F8BBD0', '#F48FB1', '#F06292', '#EC407A', '#E91E63', '#D81B60', '#C2185B', '#AD1457', '#880E4F'],
-		['#F3E5F5', '#E1BEE7', '#CE93D8', '#BA68C8', '#AB47BC', '#9C27B0', '#8E24AA', '#7B1FA2', '#6A1B9A', '#4A148C'],
-		['#E8EAF6', '#C5CAE9', '#9FA8DA', '#7986CB', '#5C6BC0', '#3F51B5', '#3949AB', '#303F9F', '#283593', '#1A237E'],
-		['#E0F7FA', '#B2EBF2', '#80DEEA', '#4DD0E1', '#26C6DA', '#00BCD4', '#00ACC1', '#0097A7', '#00838F', '#006064'],
-		['#EFEBE9', '#D7CCC8', '#BCAAA4', '#A1887F', '#8D6E63', '#795548', '#6D4C41', '#5D4037', '#4E342E', '#3E2723'],
-		['#E0F2F1', '#B2DFDB', '#80CBC4', '#4DB6AC', '#26A69A', '#009688', '#00897B', '#00796B', '#00695C', '#004D40']
+		['#FEEFF2', '#FDCED7', '#FEAABD', '#FE83A2', '#EC668C', '#D35077', '#B73E64', '#973352', '#752C41', '#512832'], // 5 frambuesa (dic-26: rampa tonal OKLCH, h y croma fijos y luminosidad igual en todos los colores)
+		['#F9EFFE', '#EFCEFF', '#E5ACFE', '#D58EF3', '#C075E0', '#AA60C9', '#924EAE', '#784090', '#5E356F', '#432C4C'], // 6 violeta (dic-26: rampa tonal OKLCH, h y croma fijos y luminosidad igual en todos los colores)
+		['#F0F3FD', '#CFDCFD', '#AFC4FD', '#8EACFE', '#7093FB', '#5C7DE3', '#4B69C6', '#3D56A3', '#32457E', '#2A3555'], // 7 añil (dic-26: rampa tonal OKLCH, h y croma fijos y luminosidad igual en todos los colores)
+		['#DAFCF7', '#AFEAE2', '#88D7CC', '#63C3B7', '#42AEA2', '#25988C', '#108177', '#0E6B62', '#18544D', '#1F3D39'], // 8 verde azulado (dic-26: rampa tonal OKLCH, h y croma fijos y luminosidad igual en todos los colores)
+		['#FDF1E9', '#F1D7C6', '#DFBEA9', '#CCA78E', '#B79177', '#A17C62', '#8A6851', '#725542', '#594436', '#40342C'], // 9 marrón (dic-26: rampa tonal OKLCH, h y croma fijos y luminosidad igual en todos los colores)
+		['#E0F2F1', '#B2DFDB', '#80CBC4', '#4DB6AC', '#26A69A', '#009688', '#00897B', '#00796B', '#00695C', '#004D40'],
+
+		// usos del suelo de las teselas (dic-26): rampas tonales OKLCH, alejadas de los colores de los taxones
+		['#FAF2E6', '#E7DBC6', '#D4C3A9', '#BFAD8F', '#AA9777', '#958263', '#7E6D51', '#685A43', '#524736', '#3C362C'], // 11 agrícola: arena
+		['#EEF6EF', '#D3E1D5', '#BACBBC', '#A2B6A5', '#8BA08F', '#768B7A', '#637666', '#516154', '#414C43', '#323933'] // 12 pastos: salvia (verde apagado, separado del monte por saturación)
 	],
 	"coloutext": '#90A4AE',
 	"coloutint": '#90A4AE',
 	"colplotind": 0,
 	"coltesforind": 0,
-	"coltesagrind": 3,
+	"coltesagrind": 11, // dic-26: arena (antes 3, naranja)
 	"coltesimpind": 2,
 	"colteshumind": 4,
 	"coltesaguind": 4,
-	"coltespasind": 10,
+	"coltespasind": 12, // dic-26 (antes 10, verde azulado)
 	"colcircplotind": 1,
 	"colindefind": 1,
+	// colores de los taxones (y de las ediciones en los dashboards): frambuesa, violeta, añil, verde azulado y marrón (dic-26:
+	// separados entre sí y de los usos del suelo, con el agrícola en arena y los pastos en salvia, y del gris azulado del
+	// improductivo y de las parcelas fuera del filtro); los
+	// iconos de árbol de cada uno (images/<icono><índice>.png) se generan recoloreando el verde (scripts/recolorear-iconos.py)
 	"coltxinds": [5, 6, 7, 8, 9],
 	"indcols": [
 		[4],
