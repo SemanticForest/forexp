@@ -341,6 +341,9 @@ async function descargarDatos(objd) {
 			props.plotId = uriToLiteral(piri, "plot-");
 			props.plotIri = piri;
 			props.ifn = Datos.parcelas[piri].ifn;
+			// clase y subclase de la parcela (A1, A4C, NN…; no en el IFN2) (dic-26)
+			if (Datos.parcelas[piri].plotClass)
+				props.plotClass = Datos.parcelas[piri].plotClass;
 			//delete parcela.properties.iri;
 			if (Datos.parcelas[piri].prov && Datos.provs[Datos.parcelas[piri].prov])
 				props.province = getLiteral(Datos.provs[Datos.parcelas[piri].prov].label);		
@@ -405,7 +408,7 @@ async function descargarDatos(objd) {
 				// fichero de parcelas
 				// CSV header
 				//let header = [ "iri", "ifn", "province", "latWGS84", "lngWGS84", "dataCapture", "plotifn2", "plotifn3"];
-				let header = [ "plotId", "ifn", "province", "latWGS84", "lngWGS84", "dataCapture", 
+				let header = [ "plotId", "ifn", "plotClass", "province", "latWGS84", "lngWGS84", "dataCapture", 
 					"plotifn2Id", "plotifn3Id", "plotifn4Id", "plotIri", "plotifn2Iri", "plotifn3Iri", "plotifn4Iri"];
 				// Generate the CSV rows
 				let rows = parcelas.map(feature => {
@@ -420,7 +423,7 @@ async function descargarDatos(objd) {
 						// procesamiento cadenas para CSV
 						if (CSV) {
 							if (typeof value === 'string' || value instanceof String)
-								value = '"' + value.replace('"', '""') + '"';
+								value = '"' + value.replaceAll('"', '""') + '"';
 						}
 						// devuelvo
 						return value;
@@ -470,7 +473,7 @@ async function descargarDatos(objd) {
 							// procesamiento cadenas para CSV
 							if (CSV) {
 								if (typeof value === 'string' || value instanceof String)
-									value = '"' + value.replace('"', '""') + '"';
+									value = '"' + value.replaceAll('"', '""') + '"';
 							}
 							// devuelvo
 							return value;
@@ -596,7 +599,7 @@ async function descargarDatos(objd) {
 						// procesamiento cadenas para CSV
 						if (CSV) {
 							if (typeof value === 'string' || value instanceof String)
-								value = '"' + value.replace('"', '""') + '"';
+								value = '"' + value.replaceAll('"', '""') + '"';
 						}
 						// devuelvo
 						return value;
@@ -729,7 +732,7 @@ async function descargarDatos(objd) {
 					// procesamiento cadenas para CSV
 					if (CSV) {
 						if (typeof value === 'string' || value instanceof String)
-							value = '"' + value.replace('"', '""') + '"';
+							value = '"' + value.replaceAll('"', '""') + '"';
 					}
 					// devuelvo
 					return value;
@@ -779,7 +782,7 @@ async function descargarDatos(objd) {
 						// procesamiento cadenas para CSV
 						if (CSV) {
 							if (typeof value === 'string' || value instanceof String)
-								value = '"' + value.replace('"', '""') + '"';
+								value = '"' + value.replaceAll('"', '""') + '"';
 						}
 						// devuelvo
 						return value;
@@ -965,7 +968,7 @@ async function descargarDatos(objd) {
 						// procesamiento cadenas para CSV
 						if (CSV) {
 							if (typeof value === 'string' || value instanceof String)
-								value = '"' + value.replace('"', '""') + '"';
+								value = '"' + value.replaceAll('"', '""') + '"';
 						}
 						// devuelvo
 						return value;
@@ -1008,7 +1011,7 @@ async function descargarDatos(objd) {
 							// procesamiento cadenas para CSV
 							if (CSV) {
 								if (typeof value === 'string' || value instanceof String)
-									value = '"' + value.replace('"', '""') + '"';
+									value = '"' + value.replaceAll('"', '""') + '"';
 							}
 							// devuelvo
 							return value;
@@ -1169,8 +1172,12 @@ async function cargarPiesIfn4(piris) {
 				const datos = await Crafts.getData(config.craftsConfig.queryTreeLinks, { plots: plots }, false);
 				for (const row of datos.results.bindings) {
 					const arbol = Datos.arboles[val(row, 'tree')];
-					if (arbol)
-						arbol.treeifn4 = val(row, 'treeIfn4');
+					const t4 = val(row, 'treeIfn4');
+					if (arbol && t4) {
+						// puede haber varios pies del IFN4 para un pie del IFN3 (p. ej. uno que se partió): los guardo todos
+						const prev = arbol.treeifn4;
+						arbol.treeifn4 = !prev || prev === t4 ? t4 : [...new Set([...(Array.isArray(prev) ? prev : [prev]), t4])];
+					}
 				}
 				for (const piri of plots)
 					Datos.parcelas[piri].piesIfn4 = true;
