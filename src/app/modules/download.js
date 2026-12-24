@@ -14,6 +14,7 @@ const JSZip = require("jszip");
 import { Sesion, Datos, Layers, Crafts } from '../main.js';
 import { getMapaActivo, getCapaMapa, val } from './forestexp.js';
 import { discoverPatchesInCell, processPatches, discoverPlotsInCell } from './dataManager.js';
+import { parcelaVisible, inventariosSeguimiento } from './plots.js';
 import { featprovs } from './provinces.js';
 import { getGrid } from './grid.js';
 import { getLiteral, uriToLiteral, getDate, configurarModal } from './util.js';
@@ -51,7 +52,9 @@ function prepararDescarga() {
 	const tobjbody = {
 		nodata: objdescarga.regions.length == 0,
 		inSpain: objdescarga.inSpain,
-		plotsAvailable: objdescarga.inSpain && objdescarga.zoomCelda >= config.zParcela
+		plotsAvailable: objdescarga.inSpain && objdescarga.zoomCelda >= config.zParcela,
+		// dic-26: aviso de que se aplica el filtro de parcelas del mapa (seguimiento en IFNs y clase de parcela)
+		plotsFiltered: objdescarga.inSpain && objdescarga.zoomCelda >= config.zParcela && filtroParcelasActivo()
 	};
 	const footer = tobjbody.nodata? footerDescargaDatosExito : footerDescargaDatos;
 	
@@ -165,6 +168,14 @@ async function descargarDatos(objd) {
 	
 	// inicializo piris (valdrá para parcelas y árboles)
 	let piris = [];
+
+	// dic-26: con filtro de parcelas en el mapa, el filtro elige las parcelas del inventario del mapa, y de los otros
+	// inventarios se descargan las parcelas enlazadas con ellas; por eso se descubren también las del inventario del mapa
+	// aunque no se pidan (y luego no se descargan)
+	const ifnMapa = Sesion.estado.ifn;
+	const conFiltro = filtroParcelasActivo();
+	const ifnsDescubrir = conFiltro && !objd.ifns.includes(ifnMapa) ?
+		config.ifnVersions.filter(ifnev => ifnev === ifnMapa || objd.ifns.includes(ifnev)) : objd.ifns;
 	
 	// inicializo sesión (ajustada a la descarga)
 	const sesion = {
@@ -189,7 +200,7 @@ async function descargarDatos(objd) {
 			urlsRed: [],
 			urlsCache: [],
 			iter: -1,  // nuevo, para que cuadre bien el progreso
-			iters: objd.ifns.length, // nuevo, para que cuadre bien el progreso
+			iters: ifnsDescubrir.length, // nuevo, para que cuadre bien el progreso
 			// falta la versión de ifn... (en el bucle de la edición)
 			modoArbol: objd.descargar.trees,
 			descargar: objd.descargar.plots || objd.descargar.trees,
@@ -211,7 +222,7 @@ async function descargarDatos(objd) {
 			document.getElementById('downloadingTrees').classList.remove("d-none");
 			
 		// itero por cada edición de inventario (una o más)
-		for (let ifn of objd.ifns) {
+		for (let ifn of ifnsDescubrir) {
 			// actualizo info iteración
 			sesion.infoParcelas.iter++;
 			sesion.infoParcelas.celdasCompletadas = [];
@@ -254,7 +265,7 @@ async function descargarDatos(objd) {
 		}
 					
 		// obtengo iris de parcelas
-		for (let ifn of objd.ifns) {
+		for (let ifn of ifnsDescubrir) {
 			for (let x=objd.grid.cellW; x<=objd.grid.cellE; x++) {
 				for (let y=objd.grid.cellS; y<=objd.grid.cellN; y++) {
 					const et = 'z' + objd.zoomCelda + '_x' + x + '_y' + y + '_' + ifn;
@@ -269,6 +280,26 @@ async function descargarDatos(objd) {
 			const turfpoint = point([Datos.parcelas[piri].lng, Datos.parcelas[piri].lat]);
 			return booleanPointInPolygon(turfpoint, objd.geojsonpoly);		
 		});
+		// filtro de parcelas del mapa (dic-26): seguimiento en IFNs y clase de parcela sobre las parcelas del inventario del
+		// mapa; de los otros inventarios, las enlazadas con las que pasan (en los dos sentidos)
+		if (conFiltro) {
+			const elegidas = new Set(piris.filter(piri => Datos.parcelas[piri].ifn === ifnMapa && parcelaVisible(Datos.parcelas[piri])));
+			const enlazadas = new Set();
+			for (const piri of elegidas) {
+				for (const ifnev of config.ifnVersions) {
+					const otras = Datos.parcelas[piri]['plot' + ifnev];
+					for (const otra of (Array.isArray(otras) ? otras : (otras ? [otras] : [])))
+						enlazadas.add(otra);
+				}
+			}
+			piris = piris.filter(piri => {
+				const parcela = Datos.parcelas[piri];
+				if (parcela.ifn === ifnMapa)
+					return elegidas.has(piri) && objd.ifns.includes(ifnMapa);
+				const delMapa = parcela['plot' + ifnMapa];
+				return enlazadas.has(piri) || (Array.isArray(delMapa) ? delMapa : [delMapa]).some(p => elegidas.has(p));
+			});
+		}
 		console.log("#parcelas fin: " + piris.length);		
 		
 		// ordeno
@@ -398,7 +429,7 @@ async function descargarDatos(objd) {
 				if (CSV) {
 					// Combine the header and rows into a single CSV string
 					const output = {
-						data: [header.join(',')].concat(rows.map(row => row.join(','))).join('\n'),
+						data: [header.join(',')].concat(rows.map(row => row.map(valorCelda).join(','))).join('\n'),
 						nfich: nfich + ".csv"
 					};
 					outputs.push(output);
@@ -409,7 +440,7 @@ async function descargarDatos(objd) {
 					// añado los datos
 					worksheet.addRow(header);
 					rows.forEach(row => {
-						worksheet.addRow(row);
+						worksheet.addRow(row.map(valorCelda));
 					});
 				}				
 				// fichero de infoSpecies
@@ -450,7 +481,7 @@ async function descargarDatos(objd) {
 					if (CSV) {
 						// Combine the header and rows into a single CSV string
 						const output = {
-							data: [header.join(',')].concat(rows.map(row => row.join(','))).join('\n'),
+							data: [header.join(',')].concat(rows.map(row => row.map(valorCelda).join(','))).join('\n'),
 							nfich: getLiteral(dict.infoplotsFile) + ".csv"
 						};
 						outputs.push(output);
@@ -461,7 +492,7 @@ async function descargarDatos(objd) {
 						// añado los datos
 						worksheet.addRow(header);
 						rows.forEach(row => {
-							worksheet.addRow(row);
+							worksheet.addRow(row.map(valorCelda));
 						});
 					}
 				}
@@ -575,7 +606,7 @@ async function descargarDatos(objd) {
 					if (CSV) {
 						// Combine the header and rows into a single CSV string
 						const output = {
-							data: [header.join(',')].concat(rows.map(row => row.join(','))).join('\n'),
+							data: [header.join(',')].concat(rows.map(row => row.map(valorCelda).join(','))).join('\n'),
 							nfich: nfich + ".csv"
 						};
 						outputs.push(output);
@@ -586,7 +617,7 @@ async function descargarDatos(objd) {
 						// añado los datos
 						worksheet.addRow(header);
 						rows.forEach(row => {
-							worksheet.addRow(row);
+							worksheet.addRow(row.map(valorCelda));
 						});
 					}
 				}
@@ -707,7 +738,7 @@ async function descargarDatos(objd) {
 			// Combine the header and rows into a single CSV string
 			if (CSV) {
 				const output = {
-					data: [header.join(',')].concat(rows.map(row => row.join(','))).join('\n'),
+					data: [header.join(',')].concat(rows.map(row => row.map(valorCelda).join(','))).join('\n'),
 					nfich: nfich + ".csv"
 				};
 				outputs.push(output);
@@ -718,7 +749,7 @@ async function descargarDatos(objd) {
 				// añado los datos
 				worksheet.addRow(header);
 				rows.forEach(row => {
-					worksheet.addRow(row);
+					worksheet.addRow(row.map(valorCelda));
 				});
 			}			
 			// fichero de infoSpecies
@@ -758,7 +789,7 @@ async function descargarDatos(objd) {
 			if (rows.length > 0) {
 				if (CSV) { // Combine the header and rows into a single CSV string
 					const output = {
-						data: [header.join(',')].concat(rows.map(row => row.join(','))).join('\n'),
+						data: [header.join(',')].concat(rows.map(row => row.map(valorCelda).join(','))).join('\n'),
 						nfich: nfich + ".csv"
 					};
 					outputs.push(output);
@@ -769,7 +800,7 @@ async function descargarDatos(objd) {
 					// añado los datos
 					worksheet.addRow(header);
 					rows.forEach(row => {
-						worksheet.addRow(row);
+						worksheet.addRow(row.map(valorCelda));
 					});
 				}
 			}
@@ -943,7 +974,7 @@ async function descargarDatos(objd) {
 				if (rows.length > 0) {
 					if (CSV) { // Combine the header and rows into a single CSV string
 						const output = {
-							data: [header.join(', ')].concat(rows.map(row => row.join(', '))).join('\n'),
+							data: [header.join(', ')].concat(rows.map(row => row.map(valorCelda).join(', '))).join('\n'),
 							nfich: nfich + ".csv"
 						};
 						outputs.push(output);
@@ -954,7 +985,7 @@ async function descargarDatos(objd) {
 						// añado los datos
 						worksheet.addRow(header);
 						rows.forEach(row => {
-							worksheet.addRow(row);
+							worksheet.addRow(row.map(valorCelda));
 						});
 					}
 				}			
@@ -987,7 +1018,7 @@ async function descargarDatos(objd) {
 				if (rows.length > 0) {
 					if (CSV) { // Combine the header and rows into a single CSV string
 						const output = {
-							data: [header.join(',')].concat(rows.map(row => row.join(','))).join('\n'),
+							data: [header.join(',')].concat(rows.map(row => row.map(valorCelda).join(','))).join('\n'),
 							nfich: nfich + ".csv"
 						};
 						outputs.push(output);
@@ -998,7 +1029,7 @@ async function descargarDatos(objd) {
 						// añado los datos
 						worksheet.addRow(header);
 						rows.forEach(row => {
-							worksheet.addRow(row);
+							worksheet.addRow(row.map(valorCelda));
 						});
 					}
 				}
@@ -1148,6 +1179,23 @@ async function cargarPiesIfn4(piris) {
 	} catch(err) {
 		console.warn('No se pudieron obtener los pies del IFN4 de los pies del IFN2 y el IFN3: ' + err);
 	}
+}
+
+
+// hay filtro de parcelas (seguimiento en IFNs o clase de parcela) en el mapa
+function filtroParcelasActivo() {
+	return inventariosSeguimiento().length > 0 || (Sesion.estado.plotClass && Sesion.estado.plotClass !== 'all');
+}
+
+
+// valor de una celda de CSV o XLSX (dic-26): un número que no es finito (NaN, p. ej. un pie sin altura) queda vacío, porque
+// Excel da el libro por dañado; una lista (p. ej. varios pies del IFN2 para uno del IFN3) se une con «;»
+function valorCelda(valor) {
+	if (typeof valor === 'number' && !Number.isFinite(valor))
+		return null;
+	if (Array.isArray(valor))
+		return valor.join(';');
+	return valor;
 }
 
 export { prepararDescarga };
