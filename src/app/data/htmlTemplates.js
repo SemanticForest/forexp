@@ -148,7 +148,7 @@ function updateHTMLtemplates() {
 					{{/colores}} \
 				</ul> \
 			</div> \
-			<div class="me-2 pb-1 quitar_taxon" ind="{{ind}}"> \
+			<div class="me-2 d-flex align-items-center quitar_taxon" ind="{{ind}}"> \
 				<button type="button" class="btn-close" aria-label="Close"></button> \
 			</div> \
 		</div> \
