@@ -817,6 +817,10 @@ function renderDashboard(noTimedEvent) {
 			// cambio color
 			if (Sesion.colifnind[mifn] != cind) {
 				Sesion.colifnind[mifn] = cind;
+				// dic-26: lo guardo en la sesión del navegador
+				try {
+					sessionStorage.setItem('coloresIfn', JSON.stringify(Sesion.colifnind));
+				} catch (e) { /* sin almacenamiento */ }
 				// render de nuevo
 				renderDashboard(true);			
 			}			

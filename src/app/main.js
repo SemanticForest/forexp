@@ -128,13 +128,31 @@ async function inicializar() {
 	Sesion.parcarbPintadas = {};
 
 	// inicializo índices de colores para las ediciones del IFN disponibles (dashboard)
+	// dic-26: se guardan en la sesión del navegador (al recargar un dashboard no cambian); si no hay, al azar
 	Sesion.colifnind = {};
+	let colsesion = null;
+	try {
+		colsesion = JSON.parse(sessionStorage.getItem('coloresIfn'));
+	} catch (e) { /* sin almacenamiento */ }
+	if (colsesion && typeof colsesion === 'object') {
+		for (const ifnev of config.ifnVersions) {
+			const c = colsesion[ifnev];
+			// sólo colores válidos y sin repetir
+			if (config.coltxinds.includes(c) && !Object.values(Sesion.colifnind).includes(c))
+				Sesion.colifnind[ifnev] = c;
+		}
+	}
 	for (const ifnev of config.ifnVersions) {
+		if (Sesion.colifnind[ifnev] !== undefined)
+			continue;
 		// colores disponibles
 		const cols = config.coltxinds.filter(col => !Object.values(Sesion.colifnind).includes(col));
 		const ind = Math.floor(Math.random() * cols.length);
 		Sesion.colifnind[ifnev] = cols[ind];
-	}	
+	}
+	try {
+		sessionStorage.setItem('coloresIfn', JSON.stringify(Sesion.colifnind));
+	} catch (e) { /* sin almacenamiento */ }
 
 	// INICIALIZACIÓN DATOS
 	Datos = {};
