@@ -21,6 +21,7 @@ import { provPopupTemplate } from '../data/htmlTemplates.js';
 
 import Mustache from 'mustache';
 import { GeoJSON } from 'leaflet';
+import { booleanIntersects } from '@turf/turf';
 
 import { Sesion, Datos, Layers, Crafts } from '../main.js';
 import { Mimapa } from './map.js';
@@ -29,6 +30,7 @@ import { val, geomToGeoJSON } from './forestexp.js';
 import { getLiteral, getColor, getColorMix, getPreferredLang } from './util.js';
 
 
+import { logError } from './log.js';
 // Datos.munis[iri] = { iri, name, province, bounds: [w, s, e, n], geoms: {nivel: GeoJSON} }
 // Datos.munistock[clave de inventario y taxón] = { filas: {municipio: { forestAreaHa, numberTrees, … }}, p99: pies/ha }
 const celdasMunis = {};		// promesas de las celdas cargadas, por nivel ("x_y")
@@ -97,7 +99,7 @@ function cargarCeldaMunis(nivel, x, y) {
 			.catch(error => {
 				// sin la celda: la vuelvo a pedir la próxima vez
 				delete celdasMunis[nivel][id];
-				console.error(error);
+				logError('municipios', error);
 			});
 	}
 	return celdasMunis[nivel][id];
@@ -135,7 +137,7 @@ function cargarExistenciasMunis(ifn, taxon) {
 			})
 			.catch(error => {
 				delete existenciasMunis[id];
-				console.error(error);
+				logError('municipios', error);
 			});
 	}
 	return existenciasMunis[id];
@@ -164,7 +166,7 @@ function asegurarNombresMunis(provs) {
 			})
 			.catch(error => {
 				delete nombresMunis[prov];
-				console.error(error);
+				logError('municipios', error);
 			});
 		promesas.push(nombresMunis[prov]);
 	}
@@ -389,4 +391,39 @@ function popupMuni(muni) {
 }
 
 
-export { inicializarMunis, cargarMunis, ajustarMunis, quitarMunis, asegurarNombresMunis, nombreMunicipio };
+// DESCARGA (dic-26)
+// municipios que cortan un polígono (GeoJSON), con la geometría del nivel que corresponde al zoom, ordenados por IRI
+async function municipiosEnPoligono(poly, bounds, zoom) {
+	if (!Datos.munis)
+		Datos.munis = {};
+	const nivel = nivelMunis(zoom);
+	const lado = config.munisCellDeg[nivel];
+	const proms = [];
+	for (let x = Math.floor(bounds.getWest() / lado); x <= Math.floor(bounds.getEast() / lado); x++)
+		for (let y = Math.floor(bounds.getSouth() / lado); y <= Math.floor(bounds.getNorth() / lado); y++)
+			proms.push(cargarCeldaMunis(nivel, x, y));
+	await Promise.all(proms);
+	const res = [];
+	for (const muni of Object.values(Datos.munis)) {
+		const geom = muni.geoms[nivel];
+		if (!geom || !muni.bounds)
+			continue;
+		const [w, s, e, n] = muni.bounds;
+		if (e < bounds.getWest() || w > bounds.getEast() || n < bounds.getSouth() || s > bounds.getNorth())
+			continue;
+		if (booleanIntersects(geom, poly))
+			res.push({ muni: muni, geom: geom });
+	}
+	return res.sort((a, b) => a.muni.iri.localeCompare(b.muni.iri));
+}
+// existencias totales (todas las especies) de los municipios de un inventario: { municipio: { forestAreaHa, … } }
+async function existenciasTotalesMunis(ifn) {
+	if (!Datos.munistock)
+		Datos.munistock = {};
+	await cargarExistenciasMunis(ifn, 'all');
+	return Datos.munistock[ifn + '|all']? Datos.munistock[ifn + '|all'].filas : {};
+}
+
+
+export { inicializarMunis, cargarMunis, ajustarMunis, quitarMunis, asegurarNombresMunis, nombreMunicipio,
+	municipiosEnPoligono, existenciasTotalesMunis };

@@ -2,7 +2,7 @@
   "name": "forexp",
   "version": "2.2.0",
   "description": "Forest Explorer is an easy-to-use web application for navigating semantic forest datasets",
-  "source": "src/index.html",
+  "source": ["src/index.html", "src/es/index.html", "src/pt/index.html", "src/app/index.html"],
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
   },
@@ -23,7 +23,6 @@
     "chart.js": "^4.4.7",
     "exceljs": "^4.4.0",
     "file-saver": "^2.0.5",
-    "firebase": "^13.5.1",
     "jsoncrush": "^1.1.8",
     "jszip": "^3.10.1",
     "leaflet": "2.0.0-beta.6",
@@ -44,8 +43,6 @@
     "@parcel/watcher@2.6.0": true,
     "@swc/core@1.16.32": true,
     "lmdb@2.8.5": true,
-    "protobufjs@7.6.6": true,
-    "@firebase/util@1.15.4": true,
     "msgpackr-extract@3.0.7": true
   },
   "overrides": {

@@ -27,14 +27,20 @@
 	<link rel="apple-touch-icon" sizes="180x180" href="./images/apple-touch-icon.png">
 	 
 	<!-- Google tag (gtag.js) -->
-	<script async src="https://www.googletagmanager.com/gtag/js?id=G-QZ86HXQHMP"></script>
+	<!-- dic-26: modo de consentimiento; sin aceptar el aviso no se guardan cookies de analítica (app/modules/consent.js) -->
 	<script>
 		window.dataLayer = window.dataLayer || [];
 		function gtag(){dataLayer.push(arguments);}
+		var fexpConsent = null;
+		try { fexpConsent = localStorage.getItem('analyticsConsent'); } catch (e) {}
+		gtag('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+			analytics_storage: fexpConsent === 'granted' ? 'granted' : 'denied' });
 		gtag('js', new Date());
-
-		gtag('config', 'G-QZ86HXQHMP');
+		// en local (Parcel), modo de depuración: se ve en DebugView y el filtro de tráfico de desarrollador lo quita de los informes
+		var fexpLocal = ['localhost', '127.0.0.1'].indexOf(location.hostname) >= 0;
+		gtag('config', 'G-QZ86HXQHMP', fexpLocal ? { debug_mode: true } : {});
 	</script>
+	<script async src="https://www.googletagmanager.com/gtag/js?id=G-QZ86HXQHMP"></script>
            
     <title>Forest explorer</title>
     

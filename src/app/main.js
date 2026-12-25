@@ -46,7 +46,9 @@ import { renderEntradaLugares } from './modules/places.js';
 import { visualizarFiltrosTaxon, correspondenciaTaxon, correspondenciasExpuris } from './modules/taxons.js';
 import { generaIconos } from './modules/icons.js';
 import { lanzarTour } from './modules/shepherd.js';
-import { getFirebaseApp, sendEvent } from './modules/events.js';
+import { sendEvent } from './modules/events.js';
+import { avisoConsentimiento } from './modules/consent.js';
+import { logError, instalarRegistro } from './modules/log.js';
 
 // variables globales
 let Sesion, Datos, Layers, Crafts, Solr, mimodal;
@@ -173,8 +175,9 @@ async function inicializar() {
 	// INCLUYO BOTONES DEL MAPA
 	cargarBotonesMapa();
 		
-	// INICIALIZACIÓN FIREBASE
-	getFirebaseApp();
+	// AVISO DE CONSENTIMIENTO DE LA ANALÍTICA (dic-26; sustituye a Firebase) Y REGISTRO DE ERRORES EN GA
+	avisoConsentimiento();
+	instalarRegistro();
 	
 	// INICIALIZACIÓN CRAFTS
 	console.time("Configuración proveedor de datos");
@@ -210,7 +213,7 @@ async function inicializar() {
 					console.info("Info de usos y códigos cargada");
 					console.timeEnd("Carga de datos de usos y códigos");
 				})
-				.catch(error => console.error(error));
+				.catch(error => logError('inicio', error));
 
 			// actualizo modal
 			configurarModal({ static: true, vertcent: true, nofooter: true, spinner: true, 
@@ -250,12 +253,12 @@ async function inicializar() {
 							// (cuando estén los usos y los códigos, que necesitan las teselas)
 							promUsosCodigos.then(() => cargarURL());
 						})
-						.catch(error => console.error(error));
+						.catch(error => logError('inicio', error));
 				})
-				.catch(error => console.error(error));	
+				.catch(error => logError('inicio', error));	
 		})
 		.catch(error => {
-			console.error(error);
+			logError('crafts', error);
 			console.timeEnd("Configuración proveedor de datos");
 			// aviso error
 			errorProveedorDatosIrrecuperable(error);
@@ -293,6 +296,10 @@ async function inicializar() {
 				if (Sesion.estado.path !== "map")				
 					cargarURL();
 			} // If the clicked element has the class "home"
+			else if (event.target.classList.contains("cookies")) {
+				// vuelvo a mostrar el aviso de consentimiento de la analítica (dic-26)
+				avisoConsentimiento(true);
+			}
 			else if (event.target.classList.contains("home")) {
 				// Redirect to the landing page
 				window.location.href = getLiteral(dict.homelocrel); //'..';      
@@ -409,7 +416,7 @@ function configurarSolr() {
 		})
 		.catch(messageError => {			
 			// log del error
-			console.error(messageError);
+			logError('solr', messageError);
 			console.timeEnd("Configuración motor de texto");			
 			// pongo Solr a null y escondo la entrada de los lugares
 			Solr = null;

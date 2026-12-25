@@ -12,6 +12,18 @@ import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMi
 import { GeoJSON } from 'leaflet';
 
 // TESELAS
+// dic-26: trazo de los bordes de las teselas (sin la capa satélite). Los del monte (arbolado y desarbolado) se ven bien, para
+// distinguir las teselas; los del resto (agrícola, improductivo, agua...) son más tenues: en el MFE25 las carreteras, caminos y
+// parcelas agrícolas son teselas estrechas y con el borde opaco se realzaban demasiado. Se pueden ajustar con
+// config.estiloTeselas ({ peso, opacidadMonte, opacidadResto })
+const ESTILO_TESELAS = Object.assign({ peso: 0.5, opacidadMonte: 0.9, opacidadResto: 0.45 }, config.estiloTeselas || {});
+function opacidadBorde(tesela) {
+	if (!tesela || tesela.soilUse == undefined)
+		return ESTILO_TESELAS.opacidadResto;
+	const tesusos = Array.isArray(tesela.soilUse)? tesela.soilUse : [ tesela.soilUse ];
+	return tesusos.some(u => usoForestal(u))? ESTILO_TESELAS.opacidadMonte : ESTILO_TESELAS.opacidadResto;
+}
+
 function inicializarTeselas() {
 	// devuelvo la capa GEOJSON para las teselas
 	return new GeoJSON(null, {
@@ -33,8 +45,8 @@ function inicializarTeselas() {
 				const otes = Datos.teselas[feature.properties.iri];
 				return {
 					fillColor: colorTesela(otes, false), // color de relleno  
-					weight: 0.5,
-					opacity: 1,
+					weight: ESTILO_TESELAS.peso,
+					opacity: opacidadBorde(otes),
 					color: colorTesela(otes, true), // color de borde
 					fillOpacity: 0.3
 				};
@@ -154,7 +166,9 @@ function colorTesela(tesela, esBorde) {
 	}
 	else if (config.grassuse && Datos.usos[config.grassuse] && Datos.usos[config.grassuse].expuris.find(uuri => tesusos.includes(uuri))) { // pastos
 		ind0 = config.coltespasind; // salvia (color homogéneo de los pastos de todos los mapas; dic-26)
-		ind1 = esBorde? 4 : 3; // la salvia es poco saturada: un tono más que los demás usos
+		// la salvia es poco saturada: relleno dos tonos más que los demás usos (dic-26: con el tono 3 se confundía con el
+		// improductivo); el borde, en el tono 3, de luminosidad parecida al del monte (verde 3), para que no se remarque más
+		ind1 = esBorde? 3 : 4;
 	}
 	else if (Datos.usos[config.treelessuse].expuris.find(uuri => tesusos.includes(uuri))) { // uso sin árboles
 		ind0 = config.coltesforind; // verde (color de teselas de monte)
@@ -164,8 +178,10 @@ function colorTesela(tesela, esBorde) {
 		ind0 = config.coltesagrind; // arena (dic-26)
 		ind1 = esBorde? nivBorde : nivNormal;
 	}
-	else if (Datos.usos[config.impruse].expuris.find(uuri => tesusos.includes(uuri))) // improductivo
+	else if (Datos.usos[config.impruse].expuris.find(uuri => tesusos.includes(uuri))) { // improductivo
 		ind0 = config.coltesimpind; // gris
+		ind1 = nivNormal; // dic-26: borde del mismo tono que el relleno (carreteras y caminos del MFE25, que son teselas estrechas)
+	}
 	else if (Datos.usos[config.wetlanduse].expuris.find(uuri => tesusos.includes(uuri))) // humedal-agua
 		ind0 = config.colteshumind; // azul
 	
@@ -193,6 +209,25 @@ function grupoUso(uuri) {
 	const nivel = (config.nivelGrupoUsos && config.nivelGrupoUsos[esquema]) || 1;
 	return cadena[Math.max(cadena.length - nivel, 0)];
 }
+// dic-26: taxones seleccionados que están en un uso del suelo (COS: «Bosques de Pinus pinea»...). Como para el color, se compara
+// con la correspondencia de cada taxón en la taxonomía del mapa (el COS está anotado con la del IFN3); antes se miraban las expuris
+// del taxón tal cual y un taxón del IFN4 no coincidía nunca
+function taxonesDelUso(uso, mapa) {
+	const u = Datos.usos[uso];
+	if (!u || !u.species)
+		return [];
+	const spa = Array.isArray(u.species)? u.species : [u.species];
+	const txm = taxaMapa(mapa);
+	const incs = [];
+	Sesion.taxones.forEach((tx, ind) => {
+		const corr = Sesion.taxonesCorrExpuris[ind] || {};
+		const expuris = corr[txm]? conjuntoExpuris(corr[txm]) : conjuntoExpuris(Datos.taxones[tx].expuris);
+		if (spa.some(sp => expuris.has(sp)))
+			incs.push(tx);
+	});
+	return incs;
+}
+
 function popupTesela(tesela) {
 	// preparo plantilla para el mustache
 	let patchtemp = {};
@@ -239,21 +274,14 @@ function popupTesela(tesela) {
 								
 				// si hay taxones seleccionados y coincide con el uso, reformateo etuso
 				if (Sesion.taxones.length > 0) {
-					let incs = [];
-					for (let tx of Sesion.taxones) {
-						if (Datos.usos[isoil.soilUse].species) {
-							const spa = Array.isArray(Datos.usos[isoil.soilUse].species)? Datos.usos[isoil.soilUse].species : [Datos.usos[isoil.soilUse].species];							
-							if (spa.some(sp => conjuntoExpuris(Datos.taxones[tx].expuris).has(sp)))
-								incs.push(tx); // adentro
-						}
-					}
+					const incs = taxonesDelUso(isoil.soilUse, tesela.mapa);
 					// formateo las coincidencias en las listas expandidas de especies
 					if (incs.length > 0) {
 						destacado = true;
 						etuso += ' ('
 						for (let espuri2 of incs) {
 							// incluyo nombre especie 2
-							etuso += '<strong>' + getTaxonLabel(espuri2, Sesion.nomci, true);  + '</strong>, ';
+							etuso += '<strong>' + getTaxonLabel(espuri2, Sesion.nomci, true) + '</strong>, ';
 						}
 						// reemplazo final...
 						etuso += ')';						
@@ -334,14 +362,7 @@ function popupTesela(tesela) {
 			let etuso = getLiteral(Datos.usos[uuri].label); // etiqueta por defecto	
 			// 2021-07-19 caso usos portugueses con especies
 			if (Sesion.taxones.length > 0 && Datos.usos[uuri].species != undefined) {
-				let incs = [];
-				for (let tx of Sesion.taxones) {
-					if (Datos.usos[uuri].species != undefined) {
-						const spa = Array.isArray(Datos.usos[uuri].species)? Datos.usos[uuri].species : [Datos.usos[uuri].species];
-						if (spa.some(sp => conjuntoExpuris(Datos.taxones[tx].expuris).has(sp)))
-							incs.push(tx); // adentro				
-					}
-				}
+				const incs = taxonesDelUso(uuri, tesela.mapa);
 				// formateo las coincidencias en las listas expandidas de especies
 				if (incs.length > 0) {
 					etuso += ' ('
@@ -508,7 +529,10 @@ function ajustarColorTeselas(turis, todas) { // todas o sólo monte
 				// obtengo colores y ajusto estilo
 				const colint = colorTesela(Datos.teselas[turi], false);
 				const colext = colorTesela(Datos.teselas[turi], true);
-				Sesion.tesPintadas[turi].setStyle( {fillColor: colint, color: colext} );			
+				const estilo = {fillColor: colint, color: colext};
+				// opacidad del borde: según el uso, salvo en la capa satélite (opaco)
+				estilo.opacity = Sesion.estado.mapType === config.mapConfig.mapType[1]? 1 : opacidadBorde(Datos.teselas[turi]);
+				Sesion.tesPintadas[turi].setStyle(estilo);
 			}		
 		}
 		/* TODO: previo
@@ -549,7 +573,8 @@ function ajustarPopupsTeselas(turis, todas) {
 								else
 									layer.setStyle({
 										fillOpacity: 0.4,
-										weight: 1.5
+										weight: 1.5,
+										opacity: 1
 									});
 							},
 							popupclose: function(e) { // quitar realce
@@ -562,7 +587,8 @@ function ajustarPopupsTeselas(turis, todas) {
 								else
 									layer.setStyle({
 										fillOpacity: 0.3,
-										weight: 0.5
+										weight: ESTILO_TESELAS.peso,
+										opacity: Datos.teselas[turi]? opacidadBorde(Datos.teselas[turi]) : ESTILO_TESELAS.opacidadResto
 									});
 							}
 						});			

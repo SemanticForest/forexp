@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="pt" prefix="og: http://ogp.me/ns#">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" id="miviewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    
+    <meta name="description" content="O Explorador Florestal é uma aplicação web para navegar pelos dados florestais de Espanha e Portugal.">
+    <meta name="author" content="Guillermo Vega-Gorgojo">
+    
+    <meta property="og:title" content="Início - Explorador Florestal">
+    <meta property="og:url" content="https://forestexplorer.gsic.uva.es">
+    <meta property="og:description" content="O Explorador Florestal é uma aplicação web para navegar pelos dados florestais de Espanha e Portugal.">
+    <meta property="og:image" content="../app/images/snapshot0.png">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="pt_PT">
+	<meta property="og:locale:alternate" content="en_US">
+	<meta property="og:locale:alternate" content="es_ES">
+	
+    <link rel="shortcut icon" href="../favicon.ico" type="image/x-icon">
+	<link rel="icon" href="../favicon.ico" type="image/x-icon">
+		
+    <link rel="shortcut icon" href="../favicon.ico"">
+	<link rel="icon" sizes="16x16 32x32 64x64" href="../favicon.ico">
+	<link rel="icon" type="image/png" sizes="512x512" href="../app/images/android-chrome-512x512.png">
+	<link rel="icon" type="image/png" sizes="192x192" href="../app/images/android-chrome-192x192.png">
+	<link rel="icon" type="image/png" sizes="32x32" href="../app/images/favicon-32x32.png">
+	<link rel="icon" type="image/png" sizes="16x16" href="../app/images/favicon-16x16.png">
+	<link rel="apple-touch-icon" sizes="180x180" href="../app/images/apple-touch-icon.png">
+
+	<!-- Google tag (gtag.js) -->
+	<!-- dic-26: modo de consentimiento; sin aceptar el aviso no se guardan cookies de analítica (app/modules/consent.js) -->
+	<script>
+		window.dataLayer = window.dataLayer || [];
+		function gtag(){dataLayer.push(arguments);}
+		var fexpConsent = null;
+		try { fexpConsent = localStorage.getItem('analyticsConsent'); } catch (e) {}
+		gtag('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+			analytics_storage: fexpConsent === 'granted' ? 'granted' : 'denied' });
+		gtag('js', new Date());
+		// en local (Parcel), modo de depuración: se ve en DebugView y el filtro de tráfico de desarrollador lo quita de los informes
+		var fexpLocal = ['localhost', '127.0.0.1'].indexOf(location.hostname) >= 0;
+		gtag('config', 'G-QZ86HXQHMP', fexpLocal ? { debug_mode: true } : {});
+	</script>
+	<script async src="https://www.googletagmanager.com/gtag/js?id=G-QZ86HXQHMP"></script>
+    
+    <style>
+      .bd-placeholder-img {
+        font-size: 1.125rem;
+        text-anchor: middle;
+        -webkit-user-select: none;
+        -moz-user-select: none;
+        -ms-user-select: none;
+        user-select: none;
+      }
+
+      @media (min-width: 768px) {
+        .bd-placeholder-img-lg {
+          font-size: 3.5rem;
+        }
+      }
+    </style>
+
+    <title>Início - Explorador Florestal</title>
+    <script type="module" src="../landing.js"></script>
+  </head>
+
+  <body>
+	<!-- HEADING -->
+	<div class="position-relative overflow-hidden p-3 p-md-4 m-md-3 text-center cabecera">
+	   <img class="portatil-rotado d-none d-lg-block" src="../app/images/mac_expfor_mini.png">
+	   <img class="movil-rotado shadow-sm d-none d-lg-block" src="../app/images/pixel_expfor_mini.png">
+	   <div class="btn-group" role="group" aria-label="Language">
+	     <input type="radio" class="btn-check" name="btnradio" id="en" autocomplete="off">
+	     <label class="btn btn-sm btn-outline-secondary" for="en">🇬🇧 EN</label>
+	     <input type="radio" class="btn-check" name="btnradio" id="es" autocomplete="off">
+	     <label class="btn btn-sm btn-outline-secondary" for="es">🇪🇸 ES</label>
+	     <input type="radio" class="btn-check" name="btnradio" id="pt" autocomplete="off" checked>
+	     <label class="btn btn-sm btn-outline-secondary" for="pt">🇵🇹 PT</label>
+	   </div>
+	   <div class="col-md-5 p-3 p-md-4 mx-auto my-auto">
+		 <img width="320" src="../app/images/iconfull_en.png" focusable="false" role="img" >
+		 <p class="lead font-weight-normal">As florestas de Espanha e Portugal à distância de um clique.</p>
+	  	 <a class="btn btn-primary btn-lg" href="/map">Experimente!</a>
+	   </div>
+	</div>
+	<!-- CONTENT -->
+	<div class="container-fluid py-4 px-3 px-md-0 col-md-8 marketing">
+		 <!-- START THE FEATURETTES -->
+		<div class="row featurette">
+		  <div class="col-md-7">
+			<h2 class="featurette-heading mt-1 mt-md-3">Não só para especialistas. <span class="text-muted">Também para si.</span></h2>
+			<p class="lead">Descubra como são as florestas de qualquer lugar de Espanha e Portugal. Escolha uma espécie e veja onde cresce no mapa florestal e nas parcelas do inventário, coloridas segundo a sua abundância. Descubra que espécies convivem. Compare províncias e municípios. Siga as árvores de uma parcela de um inventário para o seguinte. Conheça as características das espécies das nossas florestas. E se é técnico florestal, aceda facilmente às medições dendrométricas de qualquer árvore e ao painel de qualquer parcela do Inventário Florestal Nacional de Espanha.</p>
+		  </div>
+		  <div class="col-md-5 d-flex align-items-center">
+			<img class="bd-placeholder-img bd-placeholder-img-lg featurette-image img-fluid mx-auto" width="500" height="500" src="../app/images/snapshot0.png" focusable="false" role="img" >
+		  </div>
+		</div>
+		<hr class="featurette-divider">
+		<div class="row featurette">
+		  <div class="col-md-7 order-md-2">
+			<h2 class="featurette-heading mt-1 mt-md-3">Fácil de usar e muito completo. <span class="text-muted">Experimente.</span></h2>
+			<p class="lead">Com um simples navegador tem toda a informação do inventário e do mapa florestal na ponta dos dedos. Navegue pelo mapa, selecione espécies de árvores, filtre as manchas por uso do solo e passe das manchas às províncias ou aos municípios. Desenhe uma zona e descarregue as suas parcelas, árvores, manchas e existências municipais. O Explorador Florestal fala português, espanhol e inglês, tem uma visita guiada e está otimizado para funcionar mesmo em dispositivos móveis.<br>Navegadores recomendados: Firefox e Chrome.</p>
+		  </div>
+		  <div class="col-md-5 order-md-1 d-flex align-items-center">
+			<img class="bd-placeholder-img bd-placeholder-img-lg featurette-image img-fluid mx-auto" width="500" height="500" src="../app/images/snapshot1.png" focusable="false" role="img" >
+		  </div>
+		</div>
+		<hr class="featurette-divider"> 
+		<div class="row featurette">
+		  <div class="col-md-7">
+			<h2 class="featurette-heading mt-1 mt-md-3">Big Data florestal. <span class="text-muted">Xeque-mate.</span></h2>
+			<p class="lead">Combinámos várias fontes de dados florestais para criar um conjunto único de dados abertos ligados. Inclui o Segundo, o Terceiro e o Quarto Inventário Florestal Nacional de Espanha com os seus mapas florestais (MCA, MFE50 e MFE25), a Carta de Uso e Ocupação do Solo de Portugal (COS2018) e um resumo do Inventário Florestal Nacional português (IFN6). As parcelas e as árvores estão ligadas entre os inventários espanhóis, por isso pode ver como cresceu cada árvore ao longo dos anos. Estes dados estão ligados à <a href="https://www.wikidata.org">Wikidata</a>, à <a href="https://www.dbpedia.org">DBpedia</a> e a outras fontes externas.</p>
+		  </div>
+		  <div class="col-md-5 d-flex align-items-center">
+			<img class="bd-placeholder-img bd-placeholder-img-lg featurette-image img-fluid mx-auto" width="500" height="500" src="../app/images/snapshot2.png" focusable="false" role="img" >
+		  </div>
+		</div>
+		<hr class="featurette-divider">
+		<div class="row featurette">
+		  <div class="col-md-7 order-md-2">
+			<h2 class="featurette-heading mt-1 mt-md-3">Cada parcela, inventário após inventário. <span class="text-muted">Num relance.</span></h2>
+			<p class="lead">Abra o painel de qualquer parcela do Inventário Florestal Nacional de Espanha e compare as suas medições no Segundo, no Terceiro e no Quarto inventário: densidade, área basal e volume por espécie e classe de diâmetro, em gráficos ou tabelas. Um mapa da parcela mostra cada árvore com a sua espécie, altura e diâmetro em cada inventário, para que acompanhe como cresceu cada uma.</p>
+		  </div>
+		  <div class="col-md-5 order-md-1 d-flex align-items-center">
+			<img class="bd-placeholder-img bd-placeholder-img-lg featurette-image img-fluid mx-auto" width="500" height="500" src="../app/images/snapshot3.png" focusable="false" role="img" >
+		  </div>
+		</div>
+		<hr class="featurette-divider">
+		<div class="row featurette">
+		  <div class="col-md-7">
+			<h2 class="featurette-heading mt-1 mt-md-3">A equipa por trás do Explorador Florestal. <span class="text-muted">Para que os dados o deixem ver a floresta.</span></h2>
+			<p class="lead">O <a href="/map">Explorador Florestal</a> é uma criação da equipa SemanticForest, formada por investigadores da <a href="http://www.uva.es/">Universidad de Valladolid</a> dos grupos <a href="https://www.gsic.uva.es/">GSIC</a> e <a href="https://iufor.uva.es/">iuFOR</a>: Guillermo Vega, José Miguel Giménez, Natalia Crespo, Cristóbal Ordóñez, Irene Ruano e Felipe Bravo. Não perca as nossas outras aplicações florestais: <a href="https://descargaifn.gsic.uva.es">Descarga IFN</a>, para descarregar parcelas do Inventário Florestal Nacional de Espanha; <a href="https://educawood.gsic.uva.es">EducaWood</a>, uma aplicação social para criar e anotar árvores; e o <a href="https://www.simanfor.es/">SIMANFOR</a>, um simulador de alternativas de gestão florestal sustentável.</p>
+		  </div>
+		  <div class="col-md-5 order-md-1 d-flex align-items-center">
+			<img class="bd-placeholder-img bd-placeholder-img-lg featurette-image img-fluid mx-auto" width="500" height="500" src="../app/images/semanticforest.png" focusable="false" role="img" >
+		  </div>
+		</div>
+		<hr class="featurette-divider">
+		<!-- /END THE FEATURETTES -->   
+		<!-- Four columns of text -->
+		<div class="row">
+		  <div class="col-lg-3 mb-0">
+			<img class="bd-placeholder-img rounded-circle" width="140" height="140" src="../app/images/opendata.svg" focusable="false" role="img" style="background-color:#A5D6A7;">
+			<h2>Dados abertos</h2>
+			<p>O Inventário Florestal Nacional e o Mapa Florestal de Espanha são fantásticos. O <a href="https://www.miteco.gob.es/es/">Ministério para a Transição Ecológica e o Desafio Demográfico</a> de Espanha disponibiliza-os em aberto, tal como a <a href="https://www.dgterritorio.gov.pt/">Direção-Geral do Território</a> com a Carta de Uso e Ocupação do Solo.</p>
+			<p><a class="btn btn-secondary" href="https://www.miteco.gob.es/es/biodiversidad/temas/inventarios-nacionales/inventario-forestal-nacional.html" role="button">Mais informação &raquo;</a></p>
+		  </div><!-- /.col-lg-3 -->
+		  <div class="col-lg-3 mb-0">
+			<img class="bd-placeholder-img rounded-circle" width="140" height="140" src="../app/images/gobierno.png" preserveAspectRatio="xMidYMid slice" focusable="false" role="img" >
+			<h2>LOD.For.Trees e IMFLEX</h2>
+			<p>O LOD.For.Trees é um projeto (TED2021-130667B-I00) que visa a publicação de Dados Abertos Ligados e a criação de aplicações florestais. O <a href="https://imflexforest.mncn.csic.es/">IMFLEX</a> pretende desenvolver ferramentas e sistemas para uma gestão florestal integrada.</p>
+			<p><a class="btn btn-secondary" href="https://portaldelaciencia.uva.es/proyectos/276602/detalle" role="button">Mais informação &raquo;</a></p>
+		  </div><!-- /.col-lg-3 -->
+		  <div class="col-lg-3 mb-0">
+			<img class="bd-placeholder-img rounded-circle" width="140" height="140" src="../app/images/small4good.png" preserveAspectRatio="xMidYMid slice" focusable="false" role="img" >
+			<h2>Small4Good</h2>
+			<p>O Small4Good é um projeto europeu (101135517) que pretende ajudar os pequenos proprietários florestais na gestão multifuncional e na criação de modelos de negócio apoiados por soluções digitais e de inteligência artificial.</p>
+			<p><a class="btn btn-secondary" href="https://small4good.eu/" role="button">Mais informação &raquo;</a></p>
+		  </div><!-- /.col-lg-3 -->
+		  <div class="col-lg-3 mb-0">
+			<img class="bd-placeholder-img rounded-circle" width="140" height="140" src="../app/images/scayle.png" preserveAspectRatio="xMidYMid slice" focusable="false" role="img" style="background-color:#D7CCC8;" >
+			<h2>SCAYLE</h2>
+			<p>O SCAYLE é o centro de supercomputação de Castela e Leão. Apoia a nossa investigação e fornece-nos serviços de alojamento para Dados Abertos Ligados.</p>
+			<p><a class="btn btn-secondary" href="https://www.scayle.es" role="button">Mais informação &raquo;</a></p>
+		  </div><!-- /.col-lg-3 -->
+		</div><!-- /.row -->
+		<!-- Publications -->
+		<hr class="featurette-divider">
+		<div class="row">
+		  <h2>Publicações sobre o Explorador Florestal</h2>
+		  <ul class="list-group">
+		    <li class="list-group-item d-flex justify-content-between align-items-center"><a href="https://doi.org/10.5424/fs/2026353-21131" role="button" class="btn btn-primary btn-sm rounded-circle"><i class="bi bi-link-45deg"></i></a><span class="ms-3">Crespo-Lera, N.,  Vega-Gorgojo, G.,  Vázquez-Veloso, A.,  Giménez-García, J.M.,  Bravo-Oviedo, F.,  Ruano, I. A new forest explorer for the Spanish woodlands. Forest Systems. 35(3), 2026</span></li>
+		    <li class="list-group-item d-flex justify-content-between align-items-center"><a href="https://doi.org/10.1111/tgis.13299" role="button" class="btn btn-primary btn-sm rounded-circle"><i class="bi bi-link-45deg"></i></a><span class="ms-3">Crespo-Lera, N.,  Vega-Gorgojo, G.,  Giménez-García, J.M.,  Mayo-Sarmiento, C.,  Bravo-Oviedo, F.,  Ruano, I. Integrating Forestry and Local Administrative Data Using Semantic and GIS Technologies. Transactions in GIS. 29(1), 2025</span></li>
+		    <li class="list-group-item d-flex justify-content-between align-items-center"><a href="https://doi.org/10.3389/ffgc.2024.1329812" role="button" class="btn btn-primary btn-sm rounded-circle"><i class="bi bi-link-45deg"></i></a><span class="ms-3">Giménez-García, J.M.,  Vega-Gorgojo, G.,  Ordóñez-Alonso, C.,  Crespo-Lera, N.,  Bravo-Oviedo, F. Improving availability and utilization of forest inventory and land use map data using Linked Open Data. Frontiers in Forests and Global Change. 7, 1329812, 2024</span></li>
+		    <li class="list-group-item d-flex justify-content-between align-items-center"><a href="https://content.iospress.com/articles/semantic-web/sw210430" role="button" class="btn btn-primary btn-sm rounded-circle"><i class="bi bi-link-45deg"></i></a><span class="ms-3">Vega-Gorgojo, G.,  Giménez-García, J.M.,  Ordóñez-Alonso, C.,  Bravo-Oviedo, F. Pioneering Easy-to-Use Forestry Data with Forest Explorer. Semantic Web. 13(2):147-162, February 2022</span></li>
+		    <li class="list-group-item d-flex justify-content-between align-items-center"><a href="https://doi.org/10.7818/ECOS.2452" role="button" class="btn btn-primary btn-sm rounded-circle"><i class="bi bi-link-45deg"></i></a><span class="ms-3">Vega-Gorgojo, G.,  Ordóñez-Alonso, C.,  Giménez-García, J.M.,  Bravo-Oviedo, F. Explorando datos abiertos forestales masivos con un navegador web. Ecosistemas. 31(3), 2452, 2022</span></li>
+		    <li class="list-group-item d-flex justify-content-between align-items-center"><a href="https://iufro2024.com/wp-content/uploads/iufro2024abstracts.pdf" role="button" class="btn btn-primary btn-sm rounded-circle"><i class="bi bi-link-45deg"></i></a><span class="ms-3">Vega-Gorgojo, G.,  Bravo-Oviedo, F.,  Ordóñez-Alonso, C.,  Giménez-García, J.M. Visualizing big forestry data with Forest Explorer. Proceedings of the IUFRO 2024, 3832-3832, Stockholm, Sweden, June 2024</span></li>		    
+		    <li class="list-group-item d-flex justify-content-between align-items-center"><a href="https://hozo.jp/ISWC2023_PD-Industry-proc/ISWC2023_paper_455.pdf" role="button" class="btn btn-primary btn-sm rounded-circle"><i class="bi bi-link-45deg"></i></a><span class="ms-3">Giménez-García, J.M.,  Vega-Gorgojo, G.,  Ordóñez-Alonso, C.,  Bravo-Oviedo, F. Forest Explorer: User-Friendly Navigation of Iberian Forestry Linked Open Data. Proceedings of the International Semantic Web Conference Posters and Demos, ISWC, Athens, Greece, 2023-11-(06-11), November 2023</span></li>
+		    <li class="list-group-item d-flex justify-content-between align-items-center"><a href="https://8cfe.congresoforestal.es/sites/default/files/actas/8CFE-375.pdf" role="button" class="btn btn-primary btn-sm rounded-circle"><i class="bi bi-link-45deg"></i></a><span class="ms-3">Vega-Gorgojo, G.,  Giménez-García, J.M.,  Ordóñez-Alonso, C.,  Bravo-Oviedo, F. Explorador Forestal, visualización de datos abiertos forestales para todos los públicos. Proceedings of the 8º Congreso Forestal Español, Lérida, Spain, June 2022</span></li>
+		    <li class="list-group-item">Vega-Gorgojo, G.,  Giménez-García, J.M.,  Fierro-García, B.,  Lerner-Cuzzi, M.,  Ordóñez-Alonso, C.,  Bravo-Oviedo, F.,  Gomes da-Cruz, A.L.,  Fonseca, A. Easy Visualization of Forest Inventories and Land Cover Maps with Forest Explorer. Proceedings of the XI Jornadas Ibéricas de Infraestructuras de Datos Espaciales, JIIDE 2020, October 2020</li>
+		  </ul>
+		</div><!-- /.row -->
+	  </div><!-- /.container -->
+	<!-- FOOTER -->
+	<footer class="container">
+	  <p>O que pensa do Explorador Florestal? Envie-nos um <a href="mailto:guiveg@tel.uva.es?Subject=Explorador Florestal">correio eletrónico</a> com a sua opinião.<br>
+	   <span id="version"></span> &copy; 2019-2026 SemanticForest &middot; <a href="https://www.gsic.uva.es/">GSIC</a> &middot; <a href="https://iufor.uva.es/">iuFOR</a> &middot; <a id="cookies" href="#">Cookies</a></p>
+	</footer>
+  </body>
+</html>

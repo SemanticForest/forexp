@@ -1,20 +1,11 @@
-import config from '../data/config.json';
-
-import { initializeApp } from "firebase/app";
-import { getAnalytics, logEvent } from "firebase/analytics";
-
+/*
+   Eventos de Google Analytics (GA4). dic-26: se mandan con gtag.js (cargado en el <head> de la página, con el modo de
+   consentimiento) y no con Firebase Analytics, que usaba el mismo ID de medición y duplicaba las páginas vistas.
+*/
 import { Sesion } from '../main.js';
 import { loc2string } from './util.js';
 
-let app;
-let analytics;
 let eventData = undefined;
-
-function getFirebaseApp() {
-	if (!app)
-		app = initializeApp(config.firebaseConfig);
-	return app;
-}
 
 function initMapEvent() {
 	eventData = {};
@@ -24,6 +15,12 @@ function initMapEvent() {
 	eventData.ifn = Sesion.estado.ifn;
 	eventData.map_type = Sesion.estado.mapType;
 	eventData.map_details = Sesion.estado.mapDetails;
+	// capas ráster (dic-26): variable, periodo y mes en uso
+	const raster = Sesion.estado.mapDetails === 'climate' ? { raster_variable: Sesion.estado.climaVar, raster_period: Sesion.estado.climaPeriodo,
+		raster_month: Sesion.estado.climaMes } : Sesion.estado.mapDetails === 'dasolidar' ? { raster_variable: Sesion.estado.dasoVar } : {};
+	for (const k in raster)
+		if (raster[k])
+			eventData[k] = raster[k];
 	eventData.num_cells = 0;
 	eventData.urls_network = 0;
 	eventData.urls_cache = 0;
@@ -75,13 +72,11 @@ function sendMapTimeoutEvent() {
 	}
 }
 
-// mando evento
+// mando evento (si gtag.js no está, p. ej. por un bloqueador, no se manda nada)
 function sendEvent(eventName, edata) {
-	//console.warn("- Enviando a GA evento de tipo " + eventName + " - Datos evento:")
-	//console.warn(edata);
-	if (!analytics)
-		analytics = getAnalytics(getFirebaseApp());	
-	logEvent(analytics, eventName, edata);
+	//console.debug('GA', eventName, edata);
+	if (typeof window.gtag === 'function')
+		window.gtag('event', eventName, edata ?? {});
 }
 
-export { getFirebaseApp, initMapEvent, initTimedEvent, setEventData, sendTimedEvent, sendMapTimeoutEvent, sendEvent };
+export { initMapEvent, initTimedEvent, setEventData, sendTimedEvent, sendMapTimeoutEvent, sendEvent };

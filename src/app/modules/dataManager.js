@@ -13,6 +13,7 @@ import { getAllSubclasses } from './util.js';
 import { getCeldaBounds, getCeldaGridMatrix } from './grid.js';
 import { LatLngBounds } from 'leaflet';
 
+import { logError } from './log.js';
 const MAX_HILOS = 8; // número máximo de peticiones a la red o a la Cache API
 
 /////////
@@ -909,7 +910,7 @@ async function processPatches(idtimeout, objcells, dpcpromises, sesion) {
 						sesion.progreso(true, sesion);
 					}
 				} catch (err) {
-					console.error('Error processing URL: ', curl, err);
+					logError('datos ' + curl, err);
 				}
 			})
 		);
@@ -1336,7 +1337,7 @@ async function processTrees(idtimeout, allpuris, ifn, sesion) {
 								}
 							}
 						} catch (err) {
-							console.error('Error processing URL: ', curl, err);
+							logError('datos ' + curl, err);
 						}
 					})
 				);

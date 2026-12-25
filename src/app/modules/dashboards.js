@@ -826,11 +826,7 @@ function renderDashboard(noTimedEvent) {
 	// handlers para el cambio de etiqueta mostrar/esconder y para navegar al árbol que se clicka
 	if (opl.hayMapa) {
 		// mostrar/esconder
-		document.getElementById("botonTablaArboles").addEventListener('click', function(event) {
-			// obtengo nueva etiqueta
-			const lab = event.target.classList.contains('collapsed')? getLiteral(dict.show) : getLiteral(dict.hide);
-			document.getElementById("botonTablaArboles").innerHTML = lab;
-		});
+		seccionPlegable("botonTablaArboles", "tablaArboles", 'arbolesOculto');
 		// mostrar marcador del árbol al clickar y scroll		
 		document.querySelectorAll("#tablaArboles tbody tr").forEach(function(row) {
 			row.addEventListener('click', function() {
@@ -844,15 +840,12 @@ function renderDashboard(noTimedEvent) {
 		});		
 	}
 	if (opl.hayISS) {
-		document.getElementById("botonISS").addEventListener('click', function(event) {
-			// obtengo nueva etiqueta
-			const lab = event.target.classList.contains('collapsed')? getLiteral(dict.show) : getLiteral(dict.hide);
-			document.getElementById("botonISS").innerHTML = lab;
-		});		
+		seccionPlegable("botonISS", "divISS", 'issOculto');		
 		// handler gráfica / tabla
 		document.querySelectorAll('input[type=radio][name=radioISS]').forEach(function(radio) {
 			radio.addEventListener('change', function() {
 				// escondo o muestro según el valor
+				guardarVistaDash({ issVista: document.getElementById("radioISS-chart").checked? 'chart' : 'table' });
 				if (document.getElementById("radioISS-chart").checked) {
 					document.getElementById("speciesStockChart").classList.remove('d-none');
 					document.getElementById("botonInfoSpeciesStock").classList.remove('d-none');
@@ -867,15 +860,12 @@ function renderDashboard(noTimedEvent) {
 		});		
 	}
 	if (opl.hayDC) {
-		document.getElementById("botonDC").addEventListener('click', function(event) {
-			// obtengo nueva etiqueta
-			const lab = event.target.classList.contains('collapsed')? getLiteral(dict.show) : getLiteral(dict.hide);
-			document.getElementById("botonDC").innerHTML = lab;
-		});		
+		seccionPlegable("botonDC", "divDC", 'dcOculto');		
 		// handler gráfica / tabla
 		document.querySelectorAll('input[type=radio][name=radioDC]').forEach(function(radio) {
 			radio.addEventListener('change', function() {
 				// escondo o muestro según el valor
+				guardarVistaDash({ dcVista: document.getElementById("radioDC-chart").checked? 'chart' : 'table' });
 				if (document.getElementById("radioDC-chart").checked) {
 					document.getElementById("speciesDCChart").classList.remove('d-none');
 					document.getElementById("botonMedidaDC").classList.remove('d-none');
@@ -933,6 +923,7 @@ function renderDashboard(noTimedEvent) {
 				barChart.data.datasets = datasets[measures[ind].id];
 				// actualizo escala y
 				barChart.options.scales.y.title.text = measures[ind].label.replace("<sup>", "").replace("</sup>", "");
+				guardarVistaDash({ issMedida: ind });
 				// cambio etiqueta del botón
 				document.getElementById('botonInfoSpeciesStock').innerHTML = ev.target.innerHTML;
 				// Refresh the chart
@@ -992,6 +983,7 @@ function renderDashboard(noTimedEvent) {
 				barChart.data.datasets = datasetsDC[measures[ind].id];
 				// actualizo escala y
 				barChart.options.scales.y.title.text = measures[ind].label.replace("<sup>", "").replace("</sup>", "");
+				guardarVistaDash({ dcMedida: ind });
 				// cambio etiqueta del botón y ajusto índice
 				document.getElementById('botonMedidaDC').innerHTML = ev.target.innerHTML;
 				document.getElementById('botonMedidaDC').setAttribute("ind", ind);
@@ -1001,6 +993,9 @@ function renderDashboard(noTimedEvent) {
 		});
 	}
 	
+	// recupero la vista guardada en la sesión (dic-26): medida, gráfica o tabla y secciones escondidas
+	restaurarVistaDash(opl);
+
 	// preparo el mapa si hay árboles que pintar
 	if (opl.hayMapa) {
 		// preparo primero los bounds para que no se vaya a Cuenca
@@ -1353,6 +1348,70 @@ function goBack() {
 	}
 }
 	
+// VISTA DEL DASHBOARD EN LA SESIÓN DEL NAVEGADOR (dic-26): secciones escondidas, gráfica o tabla y medida de las gráficas;
+// se mantiene al pasar de una parcela a otra y al volver del mapa, hasta cerrar la pestaña
+const CLAVE_DASH = 'dashboardVista';
+function leerVistaDash() {
+	try {
+		return JSON.parse(sessionStorage.getItem(CLAVE_DASH)) || {};
+	} catch (e) {
+		return {};
+	}
+}
+function guardarVistaDash(cambio) {
+	try {
+		sessionStorage.setItem(CLAVE_DASH, JSON.stringify(Object.assign(leerVistaDash(), cambio)));
+	} catch (e) { /* sin almacenamiento: no se guarda */ }
+}
+// sección que se esconde o despliega: etiqueta del botón y estado guardado según lo que haga bootstrap
+// (los eventos llegan cuando ya ha cambiado; antes se miraba la clase del botón al pulsar, que aún no había cambiado)
+function seccionPlegable(boton, destino, clave) {
+	const d = document.getElementById(destino);
+	if (!d)
+		return;
+	const actualizar = (ev) => {
+		if (ev.target !== d)
+			return;
+		const oculto = !d.classList.contains('show');
+		document.getElementById(boton).innerHTML = oculto? getLiteral(dict.show) : getLiteral(dict.hide);
+		guardarVistaDash({ [clave]: oculto });
+	};
+	d.addEventListener('shown.bs.collapse', actualizar);
+	d.addEventListener('hidden.bs.collapse', actualizar);
+}
+// pongo una sección escondida o desplegada sin animación
+function fijarSeccion(boton, destino, oculto) {
+	const b = document.getElementById(boton);
+	const d = document.getElementById(destino);
+	if (!b || !d || oculto === undefined || d.classList.contains('show') === !oculto)
+		return;
+	d.classList.toggle('show', !oculto);
+	b.classList.toggle('collapsed', oculto);
+	b.setAttribute('aria-expanded', String(!oculto));
+	b.innerHTML = oculto? getLiteral(dict.show) : getLiteral(dict.hide);
+}
+function restaurarVistaDash(opl) {
+	const vista = leerVistaDash();
+	const pulsar = (sel) => document.querySelector(sel)?.click();
+	const seccion = (boton, oculto) => fijarSeccion(boton, { botonTablaArboles: 'tablaArboles', botonISS: 'divISS', botonDC: 'divDC' }[boton], oculto);
+	if (opl.hayISS) {
+		if (vista.issMedida)
+			pulsar(`.isstock[ind="${vista.issMedida}"]`);
+		if (vista.issVista === 'table')
+			pulsar('#radioISS-table');
+		seccion('botonISS', vista.issOculto);
+	}
+	if (opl.hayDC) {
+		if (vista.dcMedida)
+			pulsar(`.idcmed[ind="${vista.dcMedida}"]`);
+		if (vista.dcVista === 'table')
+			pulsar('#radioDC-table');
+		seccion('botonDC', vista.dcOculto);
+	}
+	if (opl.hayMapa)
+		seccion('botonTablaArboles', vista.arbolesOculto);
+}
+
 export { dashboardParcela };
 
 

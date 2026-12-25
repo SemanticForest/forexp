@@ -5,12 +5,14 @@
 			"id": "same",
 			"label": {
 				"en": "Same position",
-				"es": "Misma posición"
+				"es": "Misma posición",
+				"pt": "Mesma posição"
 			},
 			"codesLabel": "A1",
 			"description": {
 				"en": "Plot of the previous inventory measured again where its stake was found",
-				"es": "Parcela del inventario anterior medida de nuevo donde se encontró su rejón"
+				"es": "Parcela del inventario anterior medida de nuevo donde se encontró su rejón",
+				"pt": "Parcela do inventário anterior medida de novo onde foi encontrada a sua estaca"
 			},
 			"codes": {
 				"ifn3": [
@@ -29,12 +31,14 @@
 			"id": "displaced",
 			"label": {
 				"en": "Displaced",
-				"es": "Desplazada"
+				"es": "Desplazada",
+				"pt": "Deslocada"
 			},
 			"codesLabel": "A3E",
 			"description": {
 				"en": "Plot measured at the coordinates of the new inventory, not at the stake of the previous one",
-				"es": "Parcela medida en las coordenadas del nuevo inventario, no en el rejón del anterior"
+				"es": "Parcela medida en las coordenadas del nuevo inventario, no en el rejón del anterior",
+				"pt": "Parcela medida nas coordenadas do novo inventário, não na estaca do anterior"
 			},
 			"codes": {
 				"ifn3": [
@@ -47,12 +51,14 @@
 			"id": "nostake",
 			"label": {
 				"en": "Stake not found",
-				"es": "Rejón no localizado"
+				"es": "Rejón no localizado",
+				"pt": "Estaca não encontrada"
 			},
 			"codesLabel": "A4",
 			"description": {
 				"en": "Plot of the previous inventory whose stake was not found",
-				"es": "Parcela del inventario anterior cuyo rejón no se encontró"
+				"es": "Parcela del inventario anterior cuyo rejón no se encontró",
+				"pt": "Parcela do inventário anterior cuja estaca não foi encontrada"
 			},
 			"codes": {
 				"ifn3": [
@@ -70,12 +76,14 @@
 			"id": "coverchange",
 			"label": {
 				"en": "Forest cover change",
-				"es": "Cambio de cubierta"
+				"es": "Cambio de cubierta",
+				"pt": "Mudança de coberto florestal"
 			},
 			"codesLabel": "A4C/A6C",
 			"description": {
 				"en": "Plot of the previous inventory with a total change of the forest cover",
-				"es": "Parcela del inventario anterior con un cambio total de la cubierta forestal"
+				"es": "Parcela del inventario anterior con un cambio total de la cubierta forestal",
+				"pt": "Parcela do inventário anterior com uma mudança total do coberto florestal"
 			},
 			"codes": {
 				"ifn3": [
@@ -100,12 +108,14 @@
 			"id": "new",
 			"label": {
 				"en": "New",
-				"es": "Nueva"
+				"es": "Nueva",
+				"pt": "Nova"
 			},
 			"codesLabel": "N",
 			"description": {
 				"en": "Plot measured for the first time in this inventory",
-				"es": "Parcela medida por primera vez en este inventario"
+				"es": "Parcela medida por primera vez en este inventario",
+				"pt": "Parcela medida pela primeira vez neste inventário"
 			},
 			"codes": {
 				"ifn3": [
@@ -120,12 +130,14 @@
 			"id": "reinforcement",
 			"label": {
 				"en": "Reinforcement",
-				"es": "Refuerzo"
+				"es": "Refuerzo",
+				"pt": "Reforço"
 			},
 			"codesLabel": "R",
 			"description": {
 				"en": "Additional plot to reinforce the sample",
-				"es": "Parcela adicional para reforzar la muestra"
+				"es": "Parcela adicional para reforzar la muestra",
+				"pt": "Parcela adicional para reforçar a amostra"
 			},
 			"codes": {
 				"ifn4": [

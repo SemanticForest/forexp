@@ -16,6 +16,7 @@ import { getMapaActivo, getCapaMapa, val } from './forestexp.js';
 import { discoverPatchesInCell, processPatches, discoverPlotsInCell } from './dataManager.js';
 import { parcelaVisible, inventariosSeguimiento } from './plots.js';
 import { featprovs } from './provinces.js';
+import { municipiosEnPoligono, existenciasTotalesMunis } from './municipalities.js';
 import { getGrid } from './grid.js';
 import { getLiteral, uriToLiteral, getDate, configurarModal } from './util.js';
 import { initTimedEvent, setEventData, sendTimedEvent } from './events.js';
@@ -33,6 +34,7 @@ function prepararDescarga() {
 		return; // nada que hacer	
 	const polygon = Layers.editableLayer.getLayers()[0]; // sólo debería haber un polígono
 	objdescarga.grid = getGrid(polygon.getBounds(), objdescarga.zoomCelda);
+	objdescarga.bounds = polygon.getBounds();
 	
 	// obtengo el GeoJSON del polígono (para el procesamiento con turf)
 	objdescarga.geojsonpoly = polygon.toGeoJSON();
@@ -138,6 +140,7 @@ function prepararDescarga() {
 			plots: document.getElementById('checkPlots')? document.getElementById('checkPlots').checked : false,
 			trees: document.getElementById('checkTrees')? document.getElementById('checkTrees').checked : false,
 			regions: document.getElementById('checkRegions')? document.getElementById('checkRegions').checked : false,
+			munis: document.getElementById('checkMunis')? document.getElementById('checkMunis').checked : false,
 			patches: document.getElementById('checkPatches')? document.getElementById('checkPatches').checked : false,
 		};		
 		// detecto el formato de descarga
@@ -812,6 +815,117 @@ async function descargarDatos(objd) {
 		document.getElementById('downloadingRegions').classList.add("d-none");
 		document.getElementById('regionsDownloaded').classList.remove("d-none");
 	}
+
+	// procesamiento municipios (dic-26): los que cortan el polígono, con la geometría del nivel del zoom, y sus existencias
+	// (totales y por especie) en los inventarios elegidos
+	if (objd.descargar.munis && objd.ifns.length > 0) {
+		document.getElementById('downloadingMunis').classList.remove("d-none");
+		const munis = await municipiosEnPoligono(objd.geojsonpoly, objd.bounds, objd.zoomCelda);
+		if (sesion.idTimeoutActualizar != 0)
+			return;
+		const TODAS = 'https://datos.iepnb.es/kos/sector-publico/medio-ambiente/ifnTop/taxon/Plantae';
+		const medidas = ['numberTrees', 'basalAreaM2', 'volumeWithBarkM3', 'volumeWithoutBarkM3', 'annualIncrementM3'];
+		const features = munis.map(({ muni, geom }) => {
+			const props = { municipalityId: uriToLiteral(muni.iri, 'municipality'), municipalityIri: muni.iri, name: muni.name };
+			if (muni.province && Datos.provs[muni.province])
+				props.province = getLiteral(Datos.provs[muni.province].label);
+			return { type: 'Feature', properties: props, geometry: geom };
+		});
+		const porIri = Object.fromEntries(features.map(f => [f.properties.municipalityIri, f]));
+		const iris = Object.keys(porIri);
+		for (const ifn of objd.ifns) {
+			// totales
+			const totales = await existenciasTotalesMunis(ifn);
+			for (const iri of iris) {
+				const t = totales[iri];
+				if (t && t.forestAreaHa > 0) {
+					const ex = { forestAreaHa: t.forestAreaHa };
+					for (const k of medidas)
+						if (t[k] !== undefined && !(ifn === 'ifn2' && k === 'annualIncrementM3'))
+							ex[k] = t[k];
+					ex.infoSpecies = [];
+					porIri[iri].properties[ifn] = ex;
+				}
+			}
+			// por especie, en lotes de 50 municipios
+			const conDatos = iris.filter(iri => porIri[iri].properties[ifn]);
+			for (let i = 0; i < conDatos.length; i += 50) {
+				if (sesion.idTimeoutActualizar != 0)
+					return;
+				try {
+					const datos = await Crafts.getData(config.craftsConfig.queryStockMunisSpecies, { ifn: ifn, municipalities: conDatos.slice(i, i + 50) }, false);
+					for (const row of datos.results.bindings) {
+						const ex = porIri[val(row, 'municipality')]?.properties[ifn];
+						const sp = val(row, 'species');
+						if (!ex || !sp)
+							continue;
+						const is = { speciesId: uriToLiteral(sp), speciesIri: sp };
+						if (Datos.taxones[sp])
+							is.scientificName = getLiteral(Datos.taxones[sp].scientificName);
+						for (const k of medidas) {
+							const v = val(row, k);
+							if (v !== undefined && !(ifn === 'ifn2' && k === 'annualIncrementM3'))
+								is[k] = Number(v);
+						}
+						ex.infoSpecies.push(is);
+					}
+				} catch(err) {
+					console.warn('No se pudieron obtener las existencias por especie de los municipios: ' + (err.mens ?? err));
+				}
+			}
+		}
+		if (features.length > 0) {
+			let nfich = getLiteral(dict.municipalitiesFile);
+			if (objd.format === 'GeoJSON') {
+				outputs.push({ data: JSON.stringify({ type: 'FeatureCollection', features: features }, null, 2), nfich: nfich + ".json" });
+			}
+			else { // CSV o XLSX: municipios con su geometría en WKT, y existencias por inventario y especie (Plantae, el total)
+				const celda = (value) => CSV && (typeof value === 'string' || value instanceof String)? '"' + value.replaceAll('"', '""') + '"' : value;
+				const escribir = (nombre, header, rows) => {
+					if (CSV)
+						outputs.push({ data: [header.join(',')].concat(rows.map(row => row.map(valorCelda).join(','))).join('\n'), nfich: nombre + ".csv" });
+					else {
+						const worksheet = workbook.addWorksheet(nombre);
+						worksheet.addRow(header);
+						rows.forEach(row => worksheet.addRow(row.map(valorCelda)));
+					}
+				};
+				let header = [ "municipalityId", "name", "province", "wkt", "municipalityIri" ];
+				escribir(nfich, header, features.map(f => header.map(key => {
+					if (key !== 'wkt')
+						return celda(f.properties[key]);
+					const wkt = stringify(f.geometry);
+					return CSV? celda(wkt) : (wkt.length > 32760? getLiteral(dict.wktTooLongForExcel) : wkt);
+				})));
+				header = [ "ifn", "municipalityId", "name", "speciesId", "scientificName", "forestAreaHa", ...medidas, "municipalityIri", "speciesIri" ];
+				const rows = [];
+				for (const f of features)
+					for (const ifn of objd.ifns) {
+						const ex = f.properties[ifn];
+						if (!ex)
+							continue;
+						const fila = (is, total) => header.map(key => {
+							if (key === 'ifn') return celda(ifn);
+							if (key === 'municipalityId' || key === 'name' || key === 'municipalityIri') return celda(f.properties[key]);
+							if (key === 'speciesId') return celda(total? 'Plantae' : is.speciesId);
+							if (key === 'speciesIri') return celda(total? TODAS : is.speciesIri);
+							if (key === 'scientificName') return celda(total? 'Plantae' : is.scientificName);
+							if (key === 'forestAreaHa') return total? ex.forestAreaHa : undefined;
+							return total? ex[key] : is[key];
+						});
+						rows.push(fila(null, true));
+						for (const is of ex.infoSpecies)
+							rows.push(fila(is, false));
+					}
+				if (rows.length > 0)
+					escribir(getLiteral(dict.infomunicipalitiesFile), header, rows);
+			}
+			document.getElementById('munisDownloaded').classList.remove("d-none");
+		}
+		else
+			document.getElementById('noMunisDownloaded').classList.remove("d-none");
+		document.getElementById('downloadingMunis').classList.add("d-none");
+	}
 	
 	// procesamiento teselas
 	if (objd.descargar.patches) {
@@ -977,7 +1091,7 @@ async function descargarDatos(objd) {
 				if (rows.length > 0) {
 					if (CSV) { // Combine the header and rows into a single CSV string
 						const output = {
-							data: [header.join(', ')].concat(rows.map(row => row.map(valorCelda).join(', '))).join('\n'),
+							data: [header.join(',')].concat(rows.map(row => row.map(valorCelda).join(','))).join('\n'),
 							nfich: nfich + ".csv"
 						};
 						outputs.push(output);
@@ -1099,6 +1213,11 @@ async function descargarDatos(objd) {
 	let urlsCache = sesion.infoTeselas.urlsCache.reduce((memo, num) => memo + num, 0);
 	urlsCache += sesion.infoParcelas.urlsCache.reduce((memo, num) => memo + num, 0);	
 	setEventData('urls_cache', urlsCache);	
+	// qué se ha descargado, de qué inventarios y cuántas parcelas (dic-26)
+	setEventData('content_id', Object.keys(objd.descargar).filter(k => objd.descargar[k]).join(','));
+	setEventData('ifn', objd.ifns.join(','));
+	setEventData('num_plots', piris.length);
+	setEventData('plots_filter', filtroParcelasActivo());
 	// mando evento temporizado
 	sendTimedEvent();
 }

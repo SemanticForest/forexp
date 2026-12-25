@@ -106,15 +106,6 @@
 	"zMiniMapa": 20,
 	
 
-	"firebaseConfig": {
-		"apiKey": "<apiKey>",
-		"authDomain": "<authDomain>",
-		"projectId": "<projectId>",
-		"storageBucket": "<storageBucket>",
-		"messagingSenderId": "<messagingSenderId",
-		"appId": "<appId>",
-		"measurementId": "<measurementId>"
-	},
 	
 	
 	"craftsConfig": {
@@ -131,6 +122,8 @@
 		// dic-26 (fase 6): municipios (geometrías por niveles y existencias del inventario activo)
 		"queryMunicipalitiesInBox": '/query?id=municipalitiesInBox&level={{{level}}}&lngWest={{{lngWest}}}&lngEast={{{lngEast}}}&latSouth={{{latSouth}}}&latNorth={{{latNorth}}}&limit={{{limit}}}&offset={{{offset}}}',
 		"queryStockMunis": '/query?id=stockPerMunicipality&{{{ifn}}}=true{{#province}}&province={{{province}}}{{/province}}{{#taxon}}&taxon={{{taxon}}}{{/taxon}}',
+		// dic-26: existencias por especie de unos municipios (descarga), en lotes
+		"queryStockMunisSpecies": '/query?id=stockPerMunicipalitySpecies&{{{ifn}}}=true{{#municipalities}}&municipalities={{{.}}}{{/municipalities}}',
 		"queryMunicipalities": '/query?id=municipalities&province={{{province}}}',
 		// dic-26: percentil 99 de los pies/ha de las parcelas de cada taxón (tope de la escala de color de las parcelas)
 		"queryPlotDensity": '/query?id=plotDensityPerTaxon&{{{ifn}}}=true',
@@ -424,7 +417,7 @@
 		[9, 8 ,7, 6, 5, 4, 3, 2, 1, 0]
 	],
 	
-	"langs": ["en", "es"],
+	"langs": ["en", "es", "pt"],
 	"nolang": "nolang",
 	
 	"numsugs": 8,

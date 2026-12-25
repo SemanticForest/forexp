@@ -5,6 +5,14 @@ import 'bootstrap-icons/font/bootstrap-icons.css';
 import "./app/css/landforexp.css";
 
 import bootstrap from "bootstrap/dist/js/bootstrap.bundle.min.js";
+import { avisoConsentimiento } from './app/modules/consent.js';
+
+// aviso de consentimiento de la analítica (dic-26) y enlace del pie para cambiar la decisión
+avisoConsentimiento();
+document.getElementById('cookies')?.addEventListener('click', (e) => {
+	e.preventDefault();
+	avisoConsentimiento(true);
+});
 
 
 // idioma
@@ -23,28 +31,32 @@ if (!lang) {
 	if (!lang)
 		lang = config.langs[0]; // inglés
 }
+// la landing está en inglés, español y portugués (dic-26), en /, /es y /pt; un idioma sin landing va a la inglesa
+const RUTAS = { en: '/', es: '/es', pt: '/pt' };
+if (!RUTAS[lang])
+	lang = 'en';
+const enRuta = (l) => {
+	const p = path.replace(/\/(index\.html)?$/, '') || '/';
+	return p === RUTAS[l] || (p === '' && l === 'en');
+};
 // si el path está bien, pongo el listener
-if (((path === "/" || path === "") && lang === "en") || ((path === "/es" || path === "/es/") && lang === "es")) {
+if (enRuta(lang)) {
 	// handler del radio con el idioma
 	document.querySelectorAll('input[type=radio][name=btnradio]').forEach(function(radio) {
 		radio.addEventListener('change', function() {
-			// recojo idioma y guardo
-			const lang = this.getAttribute('id');
-			localStorage.setItem('lang', lang);
-			const newpath = window.location.pathname;
-			// miro si hay que cambiar
-			if ((newpath === "/" || newpath === "") && lang === "es") // prefiere español
-				window.location.href = '/es';
-			else if ((newpath === "/es" || newpath === "/es/") && lang === "en") // prefiere inglés
-				window.location.href = '/';
+			// recojo idioma, guardo y voy a su landing
+			const nuevo = this.getAttribute('id');
+			localStorage.setItem('lang', nuevo);
+			if (RUTAS[nuevo] && !enRuta(nuevo))
+				window.location.href = RUTAS[nuevo];
 		});
 	});
 }
 else // path incorrecto, lo reajusto
-	window.location.href = lang === "es"? '/es' : '/';
+	window.location.href = RUTAS[lang];
 
 
 // versión
-let vers = lang === "es"? "Versión " : "Version ";
+let vers = { es: "Versión ", pt: "Versão " }[lang] || "Version ";
 vers += config.version + " (" + config.versionCode + ")";
 document.getElementById('version').innerHTML = vers;

@@ -14,6 +14,7 @@ import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMi
 import { LatLng } from 'leaflet';
 import { val } from './forestexp.js';
 
+import { logError } from './log.js';
 // filtro del control de parcelas (dic-26, fase 5), que se guarda en la URL y se traslada al cambiar de inventario:
 // - seguimiento (plotsIn): los inventarios en que tiene que estar medida la parcela, además del activo ("ifn2-ifn4"…)
 // - clase (plotClass): un grupo de data/clasesParcela.json; si no tiene códigos en el inventario activo (el IFN2 no tiene
@@ -95,7 +96,7 @@ function cargarTopesParcelas(ifn) {
 		})
 		.catch(error => {
 			delete cargandoTopes[ifn];
-			console.error(error);
+			logError('parcelas', error);
 		});
 }
 function topeParcela(ifn, tx) {

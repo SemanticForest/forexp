@@ -1,447 +1,91 @@
+/*
+   Forest Explorer: tour de la aplicación (Shepherd). dic-26: rehecho para la v3, con el selector de inventario y su
+   cartografía, el panel de capas, el control de parcelas, los popups y el dashboard; textos en inglés, español y
+   portugués (claves tour* de dictionary.json).
+
+   Cada paso se ata a un elemento de la interfaz si existe (si no, sale centrado o se salta, según el paso); los pasos de
+   zoom no salen en pantallas táctiles, y los de los filtros de taxón, sólo si hay taxones o parcelas en el mapa.
+*/
 import dict from '../data/dictionary.json';
 
 import Shepherd from 'shepherd.js';
 import { offset } from '@floating-ui/dom';
 
-import { Sesion, Solr } from '../main.js';
+import { Sesion } from '../main.js';
 import { getLiteral } from './util.js';
 import { sendEvent } from './events.js';
 
 function lanzarTour() {
-	// marco como completado el tour para que no recargue todo el rato el tour
-	localStorage.setItem('tourCompletado', true); // cuidado, que setItem sólo guarda strings
-	
-	// empieza tutorial
-	sendEvent( 'tutorial_begin' );
+	// marco como completado el tour para que no se lance solo otra vez (setItem sólo guarda cadenas)
+	localStorage.setItem('tourCompletado', true);
+	sendEvent('tutorial_begin');
 
-	// creo tour
 	const tour = new Shepherd.Tour({
 		useModalOverlay: true,
 		defaultStepOptions: {
 			cancelIcon: { enabled: true },
-			//classes: 'class-1 class-2',
-		    scrollTo: { behavior: 'smooth', block: 'center' }
+			scrollTo: { behavior: 'smooth', block: 'center' }
 		}
 	});
-	// creo los pasos del tour
-	//'Welcome',
-	tour.addStep({
-		title: getLiteral(dict.tourTitle0),
-		text: getLiteral(dict.tourText0),
-		buttons: [
-			{
-				text: getLiteral(dict.tourExit),
-				classes: 'shepherd-button-secondary',
-				action() {
-					return this.complete();
-				}
-			}, 
-			{
-				text: getLiteral(dict.tourNext),
-				action: tour.next
-			}
-		]
-	});
-	// "The map",
-	tour.addStep({
-		title: getLiteral(dict.tourTitle1),
-		text: getLiteral(dict.tourText1),
-		buttons: [
-			{
-				text: getLiteral(dict.tourBack),
-				classes: 'shepherd-button-secondary',
-				action() {
-					return this.back();
-				}
-			}, 
-			{
-				text: getLiteral(dict.tourNext),
-				action: tour.next
-			}
-		]
-	});
-	//'Zoom',
-	if (!matchMedia('(pointer: coarse)').matches) {
-		tour.addStep({
-			title: getLiteral(dict.tourTitle2),
-			text: getLiteral(dict.tourText2),
-			classes: 'mb-3',
-			attachTo: {
-				element: '.leaflet-control-zoom',
-				on: 'top'
-			},
-			floatingUIOptions: { middleware: [offset({ mainAxis: 15, crossAxis: 0 })] },
-			buttons: [
-				{
-					text: getLiteral(dict.tourBack),
-					classes: 'shepherd-button-secondary',
-					action() {
-						return this.back();
-					}
-				}, 
-				{
-					text: getLiteral(dict.tourNext),
-					action() {
-						return this.next();
-					}
-				}
-			]
-		});
+	const atras = { text: getLiteral(dict.tourBack), classes: 'shepherd-button-secondary', action() { return this.back(); } };
+	const salir = { text: getLiteral(dict.tourExit), classes: 'shepherd-button-secondary', action() { return this.complete(); } };
+	const siguiente = { text: getLiteral(dict.tourNext), action() { return this.next(); } };
+	const hecho = { text: getLiteral(dict.tourDone), action() { sendEvent('tutorial_complete'); return this.complete(); } };
+
+	// añade un paso: clave del diccionario (tour<clave>Title y tour<clave>Text), elemento (selector o nodo; sin él, centrado)
+	// y lado; con obligatorio = false, el paso se salta si el elemento no está en la página
+	let primero = true;
+	function paso(clave, elemento, lado, obligatorio = true) {
+		const el = typeof elemento === 'string' ? document.querySelector(elemento) : elemento;
+		if (elemento && !el && !obligatorio)
+			return;
+		const opciones = {
+			title: getLiteral(dict['tour' + clave + 'Title']),
+			text: getLiteral(dict['tour' + clave + 'Text']),
+			buttons: [primero ? salir : atras, siguiente]
+		};
+		if (el) {
+			opciones.attachTo = { element: el, on: lado };
+			opciones.classes = lado === 'top' ? 'mb-3' : lado === 'bottom' ? 'mt-3' : '';
+			opciones.floatingUIOptions = { middleware: [offset({ mainAxis: 15, crossAxis: 0 })] };
+		}
+		tour.addStep(opciones);
+		primero = false;
 	}
-	//'Mi localización',
+	const tactil = matchMedia('(pointer: coarse)').matches;
+
+	// bienvenida y mapa
+	paso('Welcome');
+	paso('Map');
+	// botonera de la derecha, de abajo arriba
+	if (!tactil)
+		paso('Zoom', '.leaflet-control-zoom', 'top', false);
+	paso('Locate', '.leaflet-control-locate', 'top', false);
+	paso('Tour', '.tour', 'top', false);
+	paso('Download', '.download', 'top', false);
+	paso('Layers', '.div-layers', 'top', false);
+	paso('Plots', '.div-plots', 'top', false);
+	// panel de la izquierda
+	paso('Menu', '#bot_inicio', 'bottom', false);
+	paso('Taxon', '#bot_taxones', 'bottom', false);
+	paso('Names', '#bot_mapnomci', 'bottom', false);
+	paso('Inventory', '.ifnradio', 'bottom', false);
+	paso('Place', '#toggle_lugares', 'bottom', false);
+	// filtros de taxón (sólo lo que esté a la vista)
+	const infos = document.querySelectorAll('.info_taxon');
+	paso('TaxonInfo', Sesion.taxones.length == 0 ? infos[0] : infos[1], 'bottom', false);
+	if (Sesion.estado.plots)
+		paso('PlotFilter', Sesion.taxones.length == 0 ? '#filter-plantae' : '.tune_filter_taxon', 'bottom', false);
+	paso('Color', '.color_filtro', 'bottom', false);
+	paso('Remove', '.quitar_taxon', 'top', false);
+	// popups y dashboard, y fin
+	paso('Dashboard');
 	tour.addStep({
-		title: getLiteral(dict.tourTitle3),
-		text: getLiteral(dict.tourText3),
-		classes: 'mb-3',
-		attachTo: {
-			element: '.leaflet-control-locate',
-		    on: 'top'
-		},
-		floatingUIOptions: { middleware: [offset({ mainAxis: 15, crossAxis: 0 })] },
-		buttons: [
-			{
-				text: getLiteral(dict.tourBack),
-				classes: 'shepherd-button-secondary',
-				action() {
-					return this.back();
-				}
-			}, 
-			{
-				text: getLiteral(dict.tourNext),
-				action() {
-					return this.next();
-				}
-			}
-		]
+		title: getLiteral(dict.tourEndTitle),
+		text: getLiteral(dict.tourEndText),
+		buttons: [atras, hecho]
 	});
-	//'tour',
-	tour.addStep({
-		title: getLiteral(dict.tour),
-		text: getLiteral(dict.tourText3a),
-		classes: 'mb-3',
-		attachTo: {
-			element: '.tour',
-		    on: 'top'
-		},
-		floatingUIOptions: { middleware: [offset({ mainAxis: 15, crossAxis: 0 })] },
-		buttons: [
-			{
-				text: getLiteral(dict.tourBack),
-				classes: 'shepherd-button-secondary',
-				action() {
-					return this.back();
-				}
-			}, 
-			{
-				text: getLiteral(dict.tourNext),
-				action() {
-					return this.next();
-				}
-			}
-		]
-	});
-	//'Download data',
-	tour.addStep({
-		title: getLiteral(dict.tourTitle4),
-		text: getLiteral(dict.tourText4),
-		classes: 'mb-3',
-		attachTo: {
-			element: '.download',
-		    on: 'top'
-		},
-		floatingUIOptions: { middleware: [offset({ mainAxis: 15, crossAxis: 0 })] },
-		buttons: [
-			{
-				text: getLiteral(dict.tourBack),
-				classes: 'shepherd-button-secondary',
-				action() {
-					return this.back();
-				}
-			}, 
-			{
-				text: getLiteral(dict.tourNext),
-				action() {
-					return this.next();
-				}
-			}
-		]
-	});
-	//'Configura el mapa',
-	tour.addStep({
-		title: getLiteral(dict.tourTitle5),
-		text: getLiteral(dict.tourText5),
-		classes: 'mt-3',
-		attachTo: {
-			element: '.div-layers',
-		    on: 'bottom'
-		},
-		buttons: [
-			{
-				text: getLiteral(dict.tourBack),
-				classes: 'shepherd-button-secondary',
-				action() {
-					return this.back();
-				}
-			}, 
-			{
-				text: getLiteral(dict.tourNext),
-				action() {
-					return this.next();
-				}
-			}
-		]
-	});
-	if (Solr) {
-		//'Search places',	
-		tour.addStep({
-			title: getLiteral(dict.tourTitle6),
-			text: getLiteral(dict.tourText6),
-			classes: 'mt-3',
-			attachTo: {
-				element: '#toggle_lugares',
-				on: 'bottom'
-			},
-			buttons: [
-				{
-					text: getLiteral(dict.tourBack),
-					classes: 'shepherd-button-secondary',
-					action() {
-						return this.back();
-					}
-				}, 
-				{
-					text: getLiteral(dict.tourNext),
-					action() {
-						return this.next();
-					}
-				}
-			]
-		});
-	}
-	//'Edición del IFN',
-	tour.addStep({
-		title: getLiteral(dict.tourTitle7),
-		text: getLiteral(dict.tourText7),
-		classes: 'mt-3',
-		attachTo: {
-			element: '.ifnradio',
-		    on: 'bottom'
-		},
-		buttons: [
-			{
-				text: getLiteral(dict.tourBack),
-				classes: 'shepherd-button-secondary',
-				action() {
-					return this.back();
-				}
-			}, 
-			{
-				text: getLiteral(dict.tourNext),
-				action() {
-					return this.next();
-				}
-			}
-		]
-	});
-	//'Filter taxon',	
-	tour.addStep({
-		title: getLiteral(dict.tourTitle8),
-		text: getLiteral(dict.tourText8),
-		classes: 'mt-3',
-		attachTo: {
-			element: '#bot_taxones',
-		    on: 'bottom'
-		},
-		buttons: [
-			{
-				text: getLiteral(dict.tourBack),
-				classes: 'shepherd-button-secondary',
-				action() {
-					return this.back();
-				}
-			}, 
-			{
-				text: getLiteral(dict.tourNext),
-				action() {
-					return this.next();
-				}
-			}
-		]
-	});
-	//'Scientific names',
-	tour.addStep({
-		title: getLiteral(dict.tourTitle9),
-		text: getLiteral(dict.tourText9),
-		classes: 'mt-3',
-		attachTo: {
-			element: '#bot_mapnomci',
-		    on: 'bottom'
-		},
-		buttons: [
-			{
-				text: getLiteral(dict.tourBack),
-				classes: 'shepherd-button-secondary',
-				action() {
-					return this.back();
-				}
-			}, 
-			{
-				text: getLiteral(dict.tourNext),
-				action() {
-					return this.next();
-				}
-			}
-		]
-	});
-	//'More options',
-	tour.addStep({
-		title: getLiteral(dict.tourTitle10),
-		text: getLiteral(dict.tourText10),
-		classes: 'mt-3',
-		attachTo: {
-			element: '#bot_inicio',
-		    on: 'bottom'
-		},
-		buttons: [
-			{
-				text: getLiteral(dict.tourBack),
-				classes: 'shepherd-button-secondary',
-				action() {
-					return this.back();
-				}
-			}, 
-			{
-				text: getLiteral(dict.tourNext),
-				action() {
-					return this.next();
-				}
-			}
-		]
-	});
-	// "Configure a plot filter",
-	if (Sesion.estado.plots) {
-		const targetplot = Sesion.taxones.length == 0? '#filter-plantae' : '.tune_filter_taxon';
-		console.log(targetplot);
-		tour.addStep({
-			title: getLiteral(dict.tourTitle11),
-			text: getLiteral(dict.tourText11),
-			classes: 'mt-3',
-			attachTo: {
-				element: targetplot,
-				on: 'bottom'
-			},
-			buttons: [
-				{
-					text: getLiteral(dict.tourBack),
-					classes: 'shepherd-button-secondary',
-					action() {
-						return this.back();
-					}
-				}, 
-				{
-					text: getLiteral(dict.tourNext),
-					action: tour.next
-				}
-			]
-		});
-	}	
-	// "Taxon information"
-	const targettx = Sesion.taxones.length == 0? '.info_taxon' : document.querySelectorAll('.info_taxon')[1];
-	tour.addStep({
-		title: getLiteral(dict.tourTitle12),
-		text: getLiteral(dict.tourText12),
-		classes: 'mt-3',
-		attachTo: {
-			element: targettx,
-		    on: 'bottom'
-		},
-		buttons: [
-			{
-				text: getLiteral(dict.tourBack),
-				classes: 'shepherd-button-secondary',
-				action() {
-					return this.back();
-				}
-			}, 
-			{
-				text: getLiteral(dict.tourNext),
-				action: tour.next
-			}
-		]
-	});	
-	// "taxon color"
-	if (document.querySelector('.color_filtro')) {
-		tour.addStep({
-			title: getLiteral(dict.tourTitle13),
-			text: getLiteral(dict.tourText13),
-			classes: 'mt-3',
-			attachTo: {
-				element: '.color_filtro',
-				on: 'bottom'
-			},
-			buttons: [
-				{
-					text: getLiteral(dict.tourBack),
-					classes: 'shepherd-button-secondary',
-					action() {
-						return this.back();
-					}
-				}, 
-				{
-					text: getLiteral(dict.tourNext),
-					action: tour.next
-				}
-			]
-		});
-	}
-	// "remove taxon"
-	if (document.querySelector('.quitar_taxon')) {
-		tour.addStep({
-			title: getLiteral(dict.tourTitle14),
-			text: getLiteral(dict.tourText14),
-			classes: 'mt-3',
-			attachTo: {
-				element: '.quitar_taxon',
-				on: 'top'
-			},
-			buttons: [
-				{
-					text: getLiteral(dict.tourBack),
-					classes: 'shepherd-button-secondary',
-					action() {
-						return this.back();
-					}
-				}, 
-				{
-					text: getLiteral(dict.tourNext),
-					action: tour.next
-				}
-			]
-		});
-	}	
-	//'The end',
-	tour.addStep({
-		title: getLiteral(dict.tourTitle15),
-		text: getLiteral(dict.tourText15),
-		buttons: [
-			{
-				text: getLiteral(dict.tourBack),
-				classes: 'shepherd-button-secondary',
-				action() {
-					return this.back();
-				}
-			}, 
-			{
-				text: getLiteral(dict.tourDone),
-				action() {
-					sendEvent( 'tutorial_complete' );
-					return this.complete();
-				}
-			}
-		]
-	});	
-	
-	// lanzo...
+
 	tour.start();
 }
 

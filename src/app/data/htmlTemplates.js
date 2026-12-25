@@ -72,6 +72,9 @@ function updateHTMLtemplates() {
 			    <li><hr class="dropdown-divider"></li> \
 			    <li><a class="dropdown-item lang" tag="en" href="#">🇬🇧 EN</a></li> \
 				<li><a class="dropdown-item lang" tag="es" href="#">🇪🇸 ES</a></li> \
+				<li><a class="dropdown-item lang" tag="pt" href="#">🇵🇹 PT</a></li> \
+			    <li><hr class="dropdown-divider"></li> \
+				<li><a class="dropdown-item cookies" href="#">'+getLiteral(dict.cookieSettings)+'</a></li> \
 			</ul> \
 		</div> \
 		<div class="btn-group"> \
@@ -855,6 +858,10 @@ function updateHTMLtemplates() {
 				{{/plotsAvailable}} \
 				<input class="btn-check check-download regions" type="checkbox" value="" id="checkRegions"> \
 				<label class="btn btn-outline-primary" for="checkRegions">'+getLiteral(dict.regions)+'</label> \
+				{{#inSpain}} \
+				<input class="btn-check check-download munis" type="checkbox" value="" id="checkMunis"> \
+				<label class="btn btn-outline-primary" for="checkMunis">'+getLiteral(dict.municipalities)+'</label> \
+				{{/inSpain}} \
 				<input class="btn-check check-download patches" type="checkbox" value="" id="checkPatches"> \
 				<label class="btn btn-outline-primary" for="checkPatches">'+getLiteral(dict.patches)+'</label> \
 			</div> \
@@ -933,6 +940,15 @@ function updateHTMLtemplates() {
 		<div id="regionsDownloaded" class="d-none"><i class="bi bi-check-lg"></i> \
 			<span class="ms-1">'+ getLiteral(dict.regionsDownloaded) +'</span> \
 		</div> \
+		<div id="downloadingMunis" class="d-none"><i class="bi bi-arrow-right-circle"></i> \
+			<span class="ms-1">'+ getLiteral(dict.downloadingMunis) +'</span> \
+		</div> \
+		<div id="munisDownloaded" class="d-none"><i class="bi bi-check-lg"></i> \
+			<span class="ms-1">'+ getLiteral(dict.munisDownloaded) +'</span> \
+		</div> \
+		<div id="noMunisDownloaded" class="d-none"><i class="bi bi-info-circle"></i> \
+			<span class="ms-1">'+ getLiteral(dict.noMunisDownloaded) +'</span> \
+		</div> \
 		<div id="downloadingPatches" class="d-none"><i class="bi bi-arrow-right-circle"></i> \
 			<span class="ms-1">'+ getLiteral(dict.downloadingPatches) +'</span> \
 		</div> \
@@ -992,6 +1008,9 @@ function updateHTMLtemplates() {
 						<ul class="dropdown-menu"> \
 							<li><a class="dropdown-item lang" tag="en" href="#">🇬🇧 EN</a></li> \
 							<li><a class="dropdown-item lang" tag="es" href="#">🇪🇸 ES</a></li> \
+							<li><a class="dropdown-item lang" tag="pt" href="#">🇵🇹 PT</a></li> \
+						    <li><hr class="dropdown-divider"></li> \
+							<li><a class="dropdown-item cookies" href="#">'+getLiteral(dict.cookieSettings)+'</a></li> \
 						</ul> \
 					</li> \
 					<li class="nav-item"> \

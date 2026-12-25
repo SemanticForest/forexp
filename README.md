@@ -20,9 +20,12 @@ CRAFTS y Firebase: se parte de `src/app/data/config.example.json`.
 ```bash
 npm install
 cp src/app/data/config.example.json src/app/data/config.json   # y se rellenan los tokens
-npx parcel                         # desarrollo, en http://localhost:1234 (entrada: "source" de package.json)
+npx parcel                         # desarrollo, en http://localhost:1234: landings (/, /es, /pt) y aplicación (/map, /plot/...)
 npx parcel build                   # producción, en dist/
 ```
+
+Las entradas están en `source` de `package.json` (las tres landings y `src/app/index.html`). En desarrollo, `.proxyrc.js` hace
+que las rutas de la aplicación sirvan `app/index.html`, como el servidor en producción.
 
 ## Licencia
 
