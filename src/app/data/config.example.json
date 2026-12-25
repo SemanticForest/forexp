@@ -96,6 +96,8 @@
 	// L1 (300 m) hasta zMunisL0 y L0 (la de semanticforest) desde ahí
 	"zMunisL1": 8,
 	"zMunisL0": 11,
+	// dic-26: zoom desde el que los municipios ya no se realzan al pasar por encima (las provincias, desde zParcela)
+	"zSinRealceMunis": 13,
 	// lado (grados) de las celdas en que se piden los municipios de cada nivel (L0, L1, L2)
 	"munisCellDeg": [0.25, 1, 4],
 	"zParcelaMulti": 11,

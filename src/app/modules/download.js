@@ -862,7 +862,7 @@ async function descargarDatos(objd) {
 						const is = { speciesId: uriToLiteral(sp), speciesIri: sp };
 						if (Datos.taxones[sp])
 							is.scientificName = getLiteral(Datos.taxones[sp].scientificName);
-						for (const k of medidas) {
+						for (const k of [...medidas, 'speciesAreaHa']) { // dic-26: superficie de ocupación estimada de la especie
 							const v = val(row, k);
 							if (v !== undefined && !(ifn === 'ifn2' && k === 'annualIncrementM3'))
 								is[k] = Number(v);
@@ -897,7 +897,7 @@ async function descargarDatos(objd) {
 					const wkt = stringify(f.geometry);
 					return CSV? celda(wkt) : (wkt.length > 32760? getLiteral(dict.wktTooLongForExcel) : wkt);
 				})));
-				header = [ "ifn", "municipalityId", "name", "speciesId", "scientificName", "forestAreaHa", ...medidas, "municipalityIri", "speciesIri" ];
+				header = [ "ifn", "municipalityId", "name", "speciesId", "scientificName", "forestAreaHa", "speciesAreaHa", ...medidas, "municipalityIri", "speciesIri" ];
 				const rows = [];
 				for (const f of features)
 					for (const ifn of objd.ifns) {
@@ -911,6 +911,7 @@ async function descargarDatos(objd) {
 							if (key === 'speciesIri') return celda(total? TODAS : is.speciesIri);
 							if (key === 'scientificName') return celda(total? 'Plantae' : is.scientificName);
 							if (key === 'forestAreaHa') return total? ex.forestAreaHa : undefined;
+							if (key === 'speciesAreaHa') return total? undefined : is.speciesAreaHa;
 							return total? ex[key] : is[key];
 						});
 						rows.push(fila(null, true));

@@ -120,7 +120,8 @@ function cargarExistenciasMunis(ifn, taxon) {
 				const filas = {};
 				for (const row of datos.results.bindings) {
 					const fila = {};
-					for (const k of ['forestAreaHa', 'numberTrees', 'basalAreaM2', 'volumeWithBarkM3', 'volumeWithoutBarkM3', 'annualIncrementM3']) {
+					for (const k of ['forestAreaHa', 'numberTrees', 'basalAreaM2', 'volumeWithBarkM3', 'volumeWithoutBarkM3', 'annualIncrementM3',
+							'speciesAreaHa']) {
 						const v = val(row, k);
 						if (v !== undefined)
 							fila[k] = Number(v);
@@ -318,6 +319,10 @@ function colorMuni(muni, esBorde) {
 	return getColorMix(cols, pesos);
 }
 function realceMuni(e) {
+	// dic-26: sin realce con zoom alto (desde config.zSinRealceMunis): el municipio ocupa toda la pantalla y lo que se mira son
+	// las parcelas y los árboles
+	if (Sesion.zoom >= (config.zSinRealceMunis ?? 13))
+		return;
 	const sat = Sesion.estado.mapType === config.mapConfig.mapType[1];
 	// sin bringToFront: subiría el municipio por encima de las parcelas y dejaría de poder pulsarlas
 	if (sat) {
@@ -368,7 +373,8 @@ function popupMuni(muni) {
 	const total = existencias(muni, 'all');
 	if (total && total.forestAreaHa > 0) {
 		const filas = [
-			{ prop: 'forestAreaHa', head: getLiteral(dict.forestSurfaceHa), soloTotal: true },
+			// con taxón, la superficie de ocupación estimada de sus especies (dic-26: speciesAreaHa, existencias_municipios.py)
+			{ prop: 'forestAreaHa', propTaxon: 'speciesAreaHa', head: getLiteral(dict.forestSurfaceHa) },
 			{ prop: 'numberTrees', head: getLiteral(dict.numbertrees) },
 			{ prop: 'piesHa', head: getLiteral(dict.numberTreesPerForestHa), decimales: 1 },
 			{ prop: 'basalAreaM2', head: getLiteral(dict.basalareaM2) },
@@ -387,7 +393,7 @@ function popupMuni(muni) {
 			const row = { head: f.head, els: [] };
 			for (const tx of Sesion.taxones) {
 				const ex = existencias(muni, tx);
-				const v = ex && !f.soloTotal? valor(ex) : undefined;
+				const v = ex? (f.propTaxon? ex[f.propTaxon] : valor(ex)) : undefined;
 				if (v) {
 					row.els.push(formatear(redondeo(v)));
 					row.els.push(vtotal > 0? ' (' + formatear(Number((100 * v / vtotal).toFixed(1))) + '%)' : '');
