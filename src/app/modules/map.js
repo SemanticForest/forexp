@@ -12,7 +12,7 @@ import { discoverPatchesInCell, processPatches, discoverPlotsInCell, teselaVisib
 import { pintarProvincias, quitarProvincias } from './provinces.js';
 import { cargarMunis, quitarMunis } from './municipalities.js';
 import { pintarTeselas, quitarTeselas, popupTesela } from './patches.js';
-import { pintarParcelas, quitarParcelas, popupParcela, ajustarColorParcelas } from './plots.js';
+import { pintarParcelas, quitarParcelas, popupParcela, ajustarColorParcelas, estiloParcelas } from './plots.js';
 import { pintarArboles, quitarArboles } from './trees.js';
 import { getMapaActivo, getCapaMapa } from './forestexp.js';
 import { initMapEvent, sendTimedEvent, sendMapTimeoutEvent, setEventData } from './events.js';
@@ -404,11 +404,13 @@ async function actualizarMapa() {
 			// calculo radio para pintar según el zoom
 			const radio = Sesion.zoom > config.zCambioRadio? config.radioParcela - (config.radioParcela - config.radioParcelaN3)*(Sesion.zoom - config.zCambioRadio)/(config.zArbol - config.zCambioRadio)
 				 : config.radioParcela;
-			// si no coincide el radio con el de la sesión, me cargo la capa
-			if (radio != Sesion.radioParPintadas)
+			// si no coincide el radio o el trazo (dic-26: cambia con el zoom) con el de la sesión, me cargo la capa
+			const trazo = JSON.stringify(estiloParcelas(Sesion.zoom));
+			if (radio != Sesion.radioParPintadas || trazo !== Sesion.trazoParPintadas)
 				quitarParcelas();
-			// guardo radio sesión
+			// guardo radio y trazo de la sesión
 			Sesion.radioParPintadas = radio;
+			Sesion.trazoParPintadas = trazo;
 		}		
 		
 		// limpieza de árboles y parcelas según el modo

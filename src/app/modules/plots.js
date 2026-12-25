@@ -183,7 +183,7 @@ function ajustarColorParcelas(puris) {
 			else { // sólo cambio el color
 				if (newnc == 1) {
 					const newcolint = Sesion.parPintadasMulti[puri]? Sesion.parPintadasMulti[puri][1] : colint;
-					Sesion.parPintadas[puri].setStyle( {fillColor: newcolint, color: colext} );
+					Sesion.parPintadas[puri].setStyle( {fillColor: newcolint, color: colext, fillOpacity: rellenoParcela(newcolint)} );
 				}
 				else {
 					for (let ind=0; ind<Sesion.parPintadas[puri].length; ind++)
@@ -199,7 +199,27 @@ function ajustarColorParcelas(puris) {
 }
 
 
+// dic-26: trazo de las parcelas según el zoom. Con zoom bajo el círculo (350 m de radio) mide unos pocos píxeles y el
+// borde de 2 px, oscuro y opaco, era casi todo lo que se veía: borde más fino y algo transparente, para que el mapa de
+// debajo pese igual. Se pueden ajustar con config.estiloParcelas ({ zFino, zMedio, pesoFino, pesoMedio, peso, opacidadFino, opacidad })
+const ESTILO_PARCELAS = Object.assign({ zFino: 9, zMedio: 10, pesoFino: 1, pesoMedio: 1.5, peso: 2, opacidadFino: 0.7, opacidad: 1 },
+	config.estiloParcelas || {});
+// dic-26: relleno de las parcelas; las que no pasan el filtro (gris azulado), más tenues, para que destaquen las del taxón
+function rellenoParcela(colint) {
+	return colint === config.coloutint? (ESTILO_PARCELAS.rellenoFuera ?? 0.5) : (ESTILO_PARCELAS.relleno ?? 0.75);
+}
+function estiloParcelas(zoom) {
+	const e = ESTILO_PARCELAS;
+	if (zoom <= e.zFino)
+		return { weight: e.pesoFino, opacity: e.opacidadFino };
+	if (zoom <= e.zMedio)
+		return { weight: e.pesoMedio, opacity: e.opacidadFino };
+	return { weight: e.peso, opacity: e.opacidad };
+}
+
 function pintarParcelas(puris) {
+	// trazo de las parcelas para el zoom actual (dic-26)
+	const trazo = estiloParcelas(Sesion.zoom);
 	// cuento num de parcelas pintadas
 	let numparcelas = 0;
 	// en modo mono no hay secciones, agrego colores
@@ -223,7 +243,7 @@ function pintarParcelas(puris) {
 				if (modomono) { // en modo mono...
 					// creo círculo y lo guardo, lo añado al layer group y pongo popup
 					Sesion.parPintadas[plot.iri] = new Circle(pcentro, {color: Sesion.parPintadasMulti[plot.iri][0], 
-							weight: 2, fillColor: Sesion.parPintadasMulti[plot.iri][1],
+							...trazo, fillColor: Sesion.parPintadasMulti[plot.iri][1],
 							fillOpacity: 0.75, radius: Sesion.radioParPintadas})
 						.bindPopup(popupParcela(plot), {maxWidth: 800})
 						//.on('dblclick ', function(e) { Mimapa.setView([plot.lat, plot.lng], config.zArbol + 2); }) // añado aquí también handler de dblclick 	
@@ -235,7 +255,7 @@ function pintarParcelas(puris) {
 					Sesion.parPintadas[plot.iri] = [];
 					for (let ind=0; ind<colint.length; ind++) {
 						Sesion.parPintadas[plot.iri].push(
-							new Circle(pcentro, {color: colext, weight: 2, fillColor: colint[ind],
+							new Circle(pcentro, {color: colext, ...trazo, fillColor: colint[ind],
 									fillOpacity: 0.75, radius: Sesion.radioParPintadas, startAngle: grados*ind, endAngle: grados*(ind+1)})
 								.bindPopup(popupParcela(plot), {maxWidth: 800})
 								//.on('dblclick ', function(e) { Mimapa.setView([plot.lat, plot.lng], config.zArbol + 2); }) // añado aquí también handler de dblclick 	
@@ -246,8 +266,8 @@ function pintarParcelas(puris) {
 			}
 			else { // sólo un color
 				// creo círculo y lo guardo, lo añado al layer group y pongo popup
-				Sesion.parPintadas[plot.iri] = new Circle(pcentro, {color: colext, weight: 2, fillColor: colint,
-						fillOpacity: 0.75, radius: Sesion.radioParPintadas})
+				Sesion.parPintadas[plot.iri] = new Circle(pcentro, {color: colext, ...trazo, fillColor: colint,
+						fillOpacity: rellenoParcela(colint), radius: Sesion.radioParPintadas})
 					.bindPopup(popupParcela(plot), {maxWidth: 800})
 					//.on('dblclick ', function(e) { Mimapa.setView([plot.lat, plot.lng], config.zArbol + 2); }) // añado aquí también handler de dblclick 	
 					.addTo(Layers.parcs);
@@ -399,4 +419,4 @@ function quitarParcelas() {
 	Sesion.parPopupsRegenerar = {};
 }
 
-export { pintarParcelas, ajustarColorParcelas, ajustarPopupsParcelas, popupParcela, quitarParcelas, parcelaVisible, inventariosSeguimiento, grupoClaseActivo };
+export { estiloParcelas, pintarParcelas, ajustarColorParcelas, ajustarPopupsParcelas, popupParcela, quitarParcelas, parcelaVisible, inventariosSeguimiento, grupoClaseActivo };

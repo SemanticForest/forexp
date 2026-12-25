@@ -16,7 +16,24 @@ import { GeoJSON } from 'leaflet';
 // distinguir las teselas; los del resto (agrícola, improductivo, agua...) son más tenues: en el MFE25 las carreteras, caminos y
 // parcelas agrícolas son teselas estrechas y con el borde opaco se realzaban demasiado. Se pueden ajustar con
 // config.estiloTeselas ({ peso, opacidadMonte, opacidadResto })
-const ESTILO_TESELAS = Object.assign({ peso: 0.5, opacidadMonte: 0.9, opacidadResto: 0.45 }, config.estiloTeselas || {});
+const ESTILO_TESELAS = Object.assign({ peso: 0.5, opacidadMonte: 0.9, opacidadResto: 0.45, relleno: 0.4, zFino: 7, pesoFino: 0.3 },
+	config.estiloTeselas || {});
+// dic-26: con zoom muy bajo (hasta zFino) los bordes formaban una trama muy densa: más finos
+function pesoTeselas() {
+	return Mimapa.getZoom() <= ESTILO_TESELAS.zFino? ESTILO_TESELAS.pesoFino : ESTILO_TESELAS.peso;
+}
+let pesoAplicado = null;
+function ajustarPesoTeselas() {
+	if (Sesion.estado.mapType === config.mapConfig.mapType[1]) // la capa satélite tiene su propio trazo
+		return;
+	const peso = pesoTeselas();
+	if (peso === pesoAplicado)
+		return;
+	pesoAplicado = peso;
+	for (const capa of Object.values(Sesion.tesPintadas))
+		if (capa && typeof capa === 'object' && capa.setStyle)
+			capa.setStyle({ weight: peso });
+}
 function opacidadBorde(tesela) {
 	if (!tesela || tesela.soilUse == undefined)
 		return ESTILO_TESELAS.opacidadResto;
@@ -24,7 +41,14 @@ function opacidadBorde(tesela) {
 	return tesusos.some(u => usoForestal(u))? ESTILO_TESELAS.opacidadMonte : ESTILO_TESELAS.opacidadResto;
 }
 
+let escuchaZoomTeselas = false;
 function inicializarTeselas() {
+	// grosor de los bordes según el zoom (dic-26): se ajusta al terminar cada zoom
+	if (!escuchaZoomTeselas) {
+		Mimapa.on('zoomend', ajustarPesoTeselas);
+		escuchaZoomTeselas = true;
+	}
+	pesoAplicado = null;
 	// devuelvo la capa GEOJSON para las teselas
 	return new GeoJSON(null, {
 		// registro la capa de Leaflet de cada tesela en cuanto se crea
@@ -45,10 +69,10 @@ function inicializarTeselas() {
 				const otes = Datos.teselas[feature.properties.iri];
 				return {
 					fillColor: colorTesela(otes, false), // color de relleno  
-					weight: ESTILO_TESELAS.peso,
+					weight: pesoTeselas(),
 					opacity: opacidadBorde(otes),
 					color: colorTesela(otes, true), // color de borde
-					fillOpacity: 0.3
+					fillOpacity: ESTILO_TESELAS.relleno // dic-26: antes 0,3; con las parcelas encima, el mapa quedaba apagado
 				};
 			}
 		}
@@ -572,7 +596,7 @@ function ajustarPopupsTeselas(turis, todas) {
 									});
 								else
 									layer.setStyle({
-										fillOpacity: 0.4,
+										fillOpacity: ESTILO_TESELAS.relleno + 0.1,
 										weight: 1.5,
 										opacity: 1
 									});
@@ -586,8 +610,8 @@ function ajustarPopupsTeselas(turis, todas) {
 									});							
 								else
 									layer.setStyle({
-										fillOpacity: 0.3,
-										weight: ESTILO_TESELAS.peso,
+										fillOpacity: ESTILO_TESELAS.relleno,
+										weight: pesoTeselas(),
 										opacity: Datos.teselas[turi]? opacidadBorde(Datos.teselas[turi]) : ESTILO_TESELAS.opacidadResto
 									});
 							}
