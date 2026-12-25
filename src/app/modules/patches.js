@@ -8,7 +8,7 @@ import Mustache from 'mustache';
 import { Sesion, Datos, Layers } from '../main.js';
 import { Mimapa } from './map.js';
 import { correspondenciaTaxon, taxaMapa, getTaxonLabel, conjuntoExpuris, conjuntoCorrespondencia } from './taxons.js';
-import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang, applyPrefix } from './util.js';
+import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang, applyPrefix, ESTILO_SATELITE, tramoTeselasSatelite } from './util.js';
 import { GeoJSON } from 'leaflet';
 
 // TESELAS
@@ -24,8 +24,17 @@ function pesoTeselas() {
 }
 let pesoAplicado = null;
 function ajustarPesoTeselas() {
-	if (Sesion.estado.mapType === config.mapConfig.mapType[1]) // la capa satélite tiene su propio trazo
+	// capa satélite (dic-26): su estilo cambia con el tramo de zoom; se rehace entero sólo al cambiar de tramo
+	if (Sesion.estado.mapType === config.mapConfig.mapType[1]) {
+		const clave = 'sat' + tramoTeselasSatelite(Mimapa.getZoom());
+		if (clave === pesoAplicado)
+			return;
+		pesoAplicado = clave;
+		for (const [iri, capa] of Object.entries(Sesion.tesPintadas))
+			if (capa && typeof capa === 'object' && capa.setStyle)
+				capa.setStyle(estiloTeselaSatelite(Datos.teselas[iri]));
 		return;
+	}
 	const peso = pesoTeselas();
 	if (peso === pesoAplicado)
 		return;
@@ -39,6 +48,48 @@ function opacidadBorde(tesela) {
 		return ESTILO_TESELAS.opacidadResto;
 	const tesusos = Array.isArray(tesela.soilUse)? tesela.soilUse : [ tesela.soilUse ];
 	return tesusos.some(u => usoForestal(u))? ESTILO_TESELAS.opacidadMonte : ESTILO_TESELAS.opacidadResto;
+}
+
+// dic-26: ESTILO DE LAS TESELAS SOBRE LA IMAGEN DE SATÉLITE. Antes todas iban con borde blanco opaco y era una malla de campos y
+// carreteras que no dejaba ver el monte. Ahora sólo destaca el monte (verde claro) y, con filtro de taxones, las teselas con
+// alguno de ellos (borde y relleno ligero de su color, mezcla ponderada); el monte sin ellos, con borde blanco tenue, y el resto
+// de usos casi no se ve
+// (2ª vuelta) los usos que no son monte, sin borde y con un velo casi transparente del color de su uso en el mapa normal (arena,
+// gris azulado, azul), para leer los usos sin tapar la imagen. Grosor, opacidad del borde y relleno por tramos de zoom, en
+// config.estiloSatelite.teselas (con zoom muy bajo, borde fino y más relleno, que es lo que da el color)
+function estiloTeselaSatelite(tesela) {
+	const T = ESTILO_SATELITE.teselas;
+	if (!tesela || tesela.soilUse == undefined)
+		return { fillColor: '#FFFFFF', fillOpacity: 0, color: '#FFFFFF', opacity: 0, weight: 0.4 };
+	const i = tramoTeselasSatelite(Mimapa.getZoom());
+	const tramo = e => ({ weight: e.peso[i], opacity: e.borde[i], fillOpacity: e.relleno[i] });
+	const tesusos = Array.isArray(tesela.soilUse)? tesela.soilUse : [ tesela.soilUse ];
+	if (!tesusos.some(u => usoForestal(u)))
+		return { fillColor: colorTesela(tesela, false, true), fillOpacity: T.otrosUsos.relleno, color: '#FFFFFF', opacity: 0, weight: 0.4 };
+	const verde = config.colores[config.coltesforind][2];
+	if (Sesion.taxones.length > 0) {
+		const coinc = tesela.forestal? coincidenciasTaxones(tesela, tesusos) : [];
+		if (coinc.length == 0) // monte sin los taxones: borde verde tenue (se distinguen las teselas de monte)
+			return { fillColor: verde, color: verde, ...tramo(T.monteSinTaxon) };
+		const paleta = c => config.colores[Sesion.taxonesColores[c.ind]];
+		const pesos = coinc.map(c => c.porc);
+		return {
+			fillColor: getColorMix(coinc.map(c => getColor(c.porc + 10, 100, paleta(c))), pesos),
+			color: getColorMix(coinc.map(c => paleta(c)[4]), pesos), ...tramo(T.taxon)
+		};
+	}
+	return { fillColor: verde, color: verde, ...tramo(T.monte) };
+}
+// realce de la tesela con el popup abierto (y su vuelta): según el mapa base
+function realceTesela(layer, iri, activo) {
+	const sat = Sesion.estado.mapType === config.mapConfig.mapType[1];
+	if (activo)
+		layer.setStyle(sat? { fillOpacity: 0.35, weight: 1.5, opacity: 1 } : { fillOpacity: ESTILO_TESELAS.relleno + 0.1, weight: 1.5, opacity: 1 });
+	else {
+		const t = Datos.teselas[iri];
+		layer.setStyle(sat? estiloTeselaSatelite(t)
+			: { fillOpacity: ESTILO_TESELAS.relleno, weight: pesoTeselas(), opacity: t? opacidadBorde(t) : ESTILO_TESELAS.opacidadResto });
+	}
 }
 
 let escuchaZoomTeselas = false;
@@ -57,13 +108,7 @@ function inicializarTeselas() {
 		},
 		style: function(feature) {			
 			if (Sesion.estado.mapType === config.mapConfig.mapType[1]) // capa satélite
-				return {
-					fillColor: config.colores[config.coltesimpind][6], // color de relleno  
-					weight: 0.4, // 0.3,
-					opacity: 1,
-					color: config.colores[config.coltesimpind][1],
-					fillOpacity: 0.05 // 0.1
-				};
+				return estiloTeselaSatelite(Datos.teselas[feature.properties.iri]);
 			else {
 				// recupero objeto tesela
 				const otes = Datos.teselas[feature.properties.iri];
@@ -78,10 +123,56 @@ function inicializarTeselas() {
 		}
 	}).addTo(Mimapa);
 }
+// dic-26: porcentaje de cada taxón filtrado en una tesela de monte ([{ind, porc}], sólo los que están)
+function coincidenciasTaxones(tesela, tesusos) {
+	const coinc = [];
+	for (let ind =0; ind < Sesion.taxones.length; ind++) {
+		const tx = Sesion.taxones[ind];
+		// calculo porcentaje de cada taxón filtrado para la tesela				
+		let porc = 0;
+		// cada mapa está anotado con los taxones de su inventario (MCA: IFN2; MFE50 y COS: IFN3; MFE25: IFN4): uso la
+		// correspondencia de las expuris de tx con ese inventario
+		const corr = Sesion.taxonesCorrExpuris[ind] || {};
+		const txexpuris = conjuntoExpuris(corr[taxaMapa(tesela.mapa)]);
+		//const txexpurisifn3 = corrtxmulti? corrtxmulti[ind] : correspondenciaTaxonMulti(Datos.taxones[tx].expuris, "ifn3");
+		if (tesela.infoSpecies) { // caso español, analizo especies de la tesela
+			const infosar = Array.isArray(tesela.infoSpecies)? tesela.infoSpecies : [ tesela.infoSpecies ];
+			for (let is of infosar) {
+				// si hay coincidencia con la especie filtrada, adentro
+				if (txexpuris.has(is.species))
+					porc += is.percOccupation;
+			}
+		}
+		else if (tesela.infoSoil) { // 2021-05-24 revisión caso portugués, la información de especie puede estar en el uso...
+			const infosoilar = Array.isArray(tesela.infoSoil)? tesela.infoSoil : [ tesela.infoSoil ];
+			// tesela agregada con porcentajes de uso
+			for (let isoil of infosoilar) {
+				if (Datos.usos[isoil.soilUse] && Datos.usos[isoil.soilUse].species) {
+					const spa = Array.isArray(Datos.usos[isoil.soilUse].species)? Datos.usos[isoil.soilUse].species : [Datos.usos[isoil.soilUse].species];
+					// si hay coincidencia con la especie filtrada, adentro
+					if (spa.some(sp => txexpuris.has(sp)))
+						porc += isoil.percOccupation;
+				}
+			}			
+		}
+		else { // caso portugués, no es tesela agregada => utilizo sin más el uso
+			for (let tuso of tesusos) {
+				if (Datos.usos[tuso] && Datos.usos[tuso].species) {
+					const spa = Array.isArray(Datos.usos[tuso].species)? Datos.usos[tuso].species : [ Datos.usos[tuso].species ];
+					if (spa.some(sp => txexpuris.has(sp)))
+						porc = 70; // pongo 70 por defecto (no puedo deducir más)
+				}		
+			}
+		}				
+		if (porc > 0)
+			coinc.push({ ind: ind, porc: porc });
+	}
+	return coinc;
+}
 // dic-26: las expuris se miran en un Set (conjuntoExpuris, de taxons.js): con includes, pintar con un taxón grande era muy lento
-function colorTesela(tesela, esBorde) {
-	// capa satélite (por el cambio de color desde taxon)
-	if (Sesion.estado.mapType === config.mapConfig.mapType[1]) // capa satélite
+function colorTesela(tesela, esBorde, comoMapaNormal) {
+	// capa satélite (por el cambio de color desde taxon); comoMapaNormal: el color del mapa normal (dic-26, para los velos de satélite)
+	if (!comoMapaNormal && Sesion.estado.mapType === config.mapConfig.mapType[1]) // capa satélite
 		return esBorde? config.colores[config.coltesimpind][1] : config.colores[config.coltesimpind][6];	
 	
 	// caso por defecto
@@ -117,49 +208,7 @@ function colorTesela(tesela, esBorde) {
 	if (tesela.forestal) { // uso forestal
 		// SELECCIÓN DE COLORES SI HAY FILTRO DE TAXÓN
 		if (Sesion.taxones.length > 0) {	
-			// dic-26: porcentaje de cada taxón filtrado en la tesela; el color sale después según cuántos coinciden
-			const coinc = [];
-			for (let ind =0; ind < Sesion.taxones.length; ind++) {
-				const tx = Sesion.taxones[ind];
-				// calculo porcentaje de cada taxón filtrado para la tesela				
-				let porc = 0;
-				// cada mapa está anotado con los taxones de su inventario (MCA: IFN2; MFE50 y COS: IFN3; MFE25: IFN4): uso la
-				// correspondencia de las expuris de tx con ese inventario
-				const corr = Sesion.taxonesCorrExpuris[ind] || {};
-				const txexpuris = conjuntoExpuris(corr[taxaMapa(tesela.mapa)]);
-				//const txexpurisifn3 = corrtxmulti? corrtxmulti[ind] : correspondenciaTaxonMulti(Datos.taxones[tx].expuris, "ifn3");
-				if (tesela.infoSpecies) { // caso español, analizo especies de la tesela
-					const infosar = Array.isArray(tesela.infoSpecies)? tesela.infoSpecies : [ tesela.infoSpecies ];
-					for (let is of infosar) {
-						// si hay coincidencia con la especie filtrada, adentro
-						if (txexpuris.has(is.species))
-							porc += is.percOccupation;
-					}
-				}
-				else if (tesela.infoSoil) { // 2021-05-24 revisión caso portugués, la información de especie puede estar en el uso...
-					const infosoilar = Array.isArray(tesela.infoSoil)? tesela.infoSoil : [ tesela.infoSoil ];
-					// tesela agregada con porcentajes de uso
-					for (let isoil of infosoilar) {
-						if (Datos.usos[isoil.soilUse] && Datos.usos[isoil.soilUse].species) {
-							const spa = Array.isArray(Datos.usos[isoil.soilUse].species)? Datos.usos[isoil.soilUse].species : [Datos.usos[isoil.soilUse].species];
-							// si hay coincidencia con la especie filtrada, adentro
-							if (spa.some(sp => txexpuris.has(sp)))
-								porc += isoil.percOccupation;
-						}
-					}			
-				}
-				else { // caso portugués, no es tesela agregada => utilizo sin más el uso
-					for (let tuso of tesusos) {
-						if (Datos.usos[tuso] && Datos.usos[tuso].species) {
-							const spa = Array.isArray(Datos.usos[tuso].species)? Datos.usos[tuso].species : [ Datos.usos[tuso].species ];
-							if (spa.some(sp => txexpuris.has(sp)))
-								porc = 70; // pongo 70 por defecto (no puedo deducir más)
-						}		
-					}
-				}				
-				if (porc > 0)
-					coinc.push({ ind: ind, porc: porc });
-			}
+			const coinc = coincidenciasTaxones(tesela, tesusos);
 			// color de cada taxón (relleno con un 10% de bonus, saturando al 100%) y, si hay varios, mezcla ponderada por su
 			// porcentaje en la tesela (dic-26; antes, a partes iguales)
 			if (coinc.length > 0) {
@@ -536,12 +585,11 @@ function ajustarColorTeselas(turis, todas) { // todas o sólo monte
 		if (Sesion.tesPintadas[turi] && typeof Sesion.tesPintadas[turi] === 'object'  && Datos.teselas[turi]) {
 			if (todas || Datos.teselas[turi].forestal) {
 				// obtengo colores y ajusto estilo
-				const colint = colorTesela(Datos.teselas[turi], false);
-				const colext = colorTesela(Datos.teselas[turi], true);
-				const estilo = {fillColor: colint, color: colext};
-				// opacidad del borde: según el uso, salvo en la capa satélite (opaco)
-				estilo.opacity = Sesion.estado.mapType === config.mapConfig.mapType[1]? 1 : opacidadBorde(Datos.teselas[turi]);
-				Sesion.tesPintadas[turi].setStyle(estilo);
+				if (Sesion.estado.mapType === config.mapConfig.mapType[1]) // capa satélite (dic-26): estilo propio
+					Sesion.tesPintadas[turi].setStyle(estiloTeselaSatelite(Datos.teselas[turi]));
+				else
+					Sesion.tesPintadas[turi].setStyle({ fillColor: colorTesela(Datos.teselas[turi], false),
+						color: colorTesela(Datos.teselas[turi], true), opacity: opacidadBorde(Datos.teselas[turi]) });
 			}		
 		}
 		/* TODO: previo
@@ -572,35 +620,9 @@ function ajustarPopupsTeselas(turis, todas) {
 					// pongo popup hago realce
 					Sesion.tesPintadas[turi].bindPopup(() => Datos.teselas[turi]? popupTesela(Datos.teselas[turi]) : '')
 						.on({
-							popupopen: function(e) { // realce
-								let layer = e.target;
-								if (Sesion.estado.mapType === config.mapConfig.mapType[1]) // capa satélite
-									layer.setStyle({
-										fillOpacity: 0.3, //0.2,
-										weight: 1.2 //0.9
-									});
-								else
-									layer.setStyle({
-										fillOpacity: ESTILO_TESELAS.relleno + 0.1,
-										weight: 1.5,
-										opacity: 1
-									});
-							},
-							popupclose: function(e) { // quitar realce
-								let layer = e.target;
-								if (Sesion.estado.mapType === config.mapConfig.mapType[1]) // capa satélite
-									layer.setStyle({
-										fillOpacity: 0.05, //0.1,
-										weight: 0.4 //0.3
-									});							
-								else
-									layer.setStyle({
-										fillOpacity: ESTILO_TESELAS.relleno,
-										weight: pesoTeselas(),
-										opacity: Datos.teselas[turi]? opacidadBorde(Datos.teselas[turi]) : ESTILO_TESELAS.opacidadResto
-									});
-							}
-						});			
+							popupopen: e => realceTesela(e.target, turi, true),
+							popupclose: e => realceTesela(e.target, turi, false)
+						});
 				}
 			}
 		}
@@ -621,4 +643,4 @@ function quitarTeselas() {
 	//console.timeEnd("Limpieza de teselas");
 }
 
-export { inicializarTeselas, pintarTeselas, ajustarColorTeselas, ajustarPopupsTeselas, popupTesela, quitarTeselas };
+export { realceTesela, inicializarTeselas, pintarTeselas, ajustarColorTeselas, ajustarPopupsTeselas, popupTesela, quitarTeselas };

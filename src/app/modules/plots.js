@@ -10,7 +10,7 @@ import { Sesion, Datos, Layers, Crafts } from '../main.js';
 import { Mimapa } from './map.js';
 import { sumMeasureTaxon, sumPropInfoTaxon, getTaxonLabel } from './taxons.js';
 import { asegurarNombresMunis, nombreMunicipio } from './municipalities.js';
-import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang, applyPrefix } from './util.js';
+import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang, applyPrefix, ESTILO_SATELITE } from './util.js';
 import { LatLng } from 'leaflet';
 import { val } from './forestexp.js';
 
@@ -185,11 +185,11 @@ function ajustarColorParcelas(puris) {
 			else { // sólo cambio el color
 				if (newnc == 1) {
 					const newcolint = Sesion.parPintadasMulti[puri]? Sesion.parPintadasMulti[puri][1] : colint;
-					Sesion.parPintadas[puri].setStyle( {fillColor: newcolint, color: colext, fillOpacity: rellenoParcela(newcolint)} );
+					Sesion.parPintadas[puri].setStyle( {fillColor: newcolint, ...bordeParcela(colext, newcolint), fillOpacity: rellenoParcela(newcolint)} );
 				}
 				else {
 					for (let ind=0; ind<Sesion.parPintadas[puri].length; ind++)
-						Sesion.parPintadas[puri][ind].setStyle( {fillColor: colint[ind], color: colext} );
+						Sesion.parPintadas[puri][ind].setStyle( {fillColor: colint[ind], ...bordeParcela(colext, colint[ind])} );
 				}
 			}	
 		}
@@ -208,7 +208,30 @@ const ESTILO_PARCELAS = Object.assign({ zFino: 9, zMedio: 10, pesoFino: 1, pesoM
 	config.estiloParcelas || {});
 // dic-26: relleno de las parcelas; las que no pasan el filtro (gris azulado), más tenues, para que destaquen las del taxón
 function rellenoParcela(colint) {
-	return colint === config.coloutint? (ESTILO_PARCELAS.rellenoFuera ?? 0.5) : (ESTILO_PARCELAS.relleno ?? 0.75);
+	if (colint === config.coloutint) { // fuera del filtro (con satélite, en gris claro, ver bordeParcela, y más tenues con zoom bajo)
+		if (satelite())
+			return Sesion.zoom <= ESTILO_PARCELAS.zMedio? ESTILO_SATELITE.parcelas.rellenoFueraBajo : ESTILO_SATELITE.parcelas.rellenoFuera;
+		return ESTILO_PARCELAS.rellenoFuera ?? 0.5;
+	}
+	return ESTILO_PARCELAS.relleno ?? 0.75;
+}
+// dic-26: con la imagen de satélite el borde oscuro de las parcelas no se veía sobre el monte: borde blanco fino y algo transparente
+// (más fino con zoom bajo) y, en las que no pasan el filtro, relleno gris claro (el gris azulado no se veía) y sin borde
+function satelite() {
+	return Sesion.estado.mapType === config.mapConfig.mapType[1];
+}
+function bordeParcela(colext, colint) {
+	if (!satelite())
+		return { color: colext };
+	if (colint === config.coloutint)
+		return { color: '#CFD8DC', opacity: 0, fillColor: '#CFD8DC' };
+	const z = Sesion.zoom;
+	return { color: '#FFFFFF', opacity: 0.55, weight: z <= ESTILO_PARCELAS.zMedio? 0.6 : (z <= 12? 0.8 : 1.2) };
+}
+// clave del trazo de las parcelas: si cambia (zoom o mapa base), map.js las repinta (dic-26)
+function claveTrazoParcelas(zoom) {
+	const sat = satelite();
+	return JSON.stringify([estiloParcelas(zoom), sat, sat? (zoom <= ESTILO_PARCELAS.zMedio? 0 : (zoom <= 12? 1 : 2)) : 0]);
 }
 function estiloParcelas(zoom) {
 	const e = ESTILO_PARCELAS;
@@ -244,8 +267,8 @@ function pintarParcelas(puris) {
 				Sesion.parPintadasMulti[plot.iri] = [colext, getColorMix(colint, pesos)];
 				if (modomono) { // en modo mono...
 					// creo círculo y lo guardo, lo añado al layer group y pongo popup
-					Sesion.parPintadas[plot.iri] = new Circle(pcentro, {color: Sesion.parPintadasMulti[plot.iri][0], 
-							...trazo, fillColor: Sesion.parPintadasMulti[plot.iri][1],
+					Sesion.parPintadas[plot.iri] = new Circle(pcentro, {...trazo, fillColor: Sesion.parPintadasMulti[plot.iri][1],
+							...bordeParcela(Sesion.parPintadasMulti[plot.iri][0], Sesion.parPintadasMulti[plot.iri][1]),
 							fillOpacity: 0.75, radius: Sesion.radioParPintadas})
 						.bindPopup(popupParcela(plot), {maxWidth: 800})
 						//.on('dblclick ', function(e) { Mimapa.setView([plot.lat, plot.lng], config.zArbol + 2); }) // añado aquí también handler de dblclick 	
@@ -257,7 +280,7 @@ function pintarParcelas(puris) {
 					Sesion.parPintadas[plot.iri] = [];
 					for (let ind=0; ind<colint.length; ind++) {
 						Sesion.parPintadas[plot.iri].push(
-							new Circle(pcentro, {color: colext, ...trazo, fillColor: colint[ind],
+							new Circle(pcentro, {...trazo, fillColor: colint[ind], ...bordeParcela(colext, colint[ind]),
 									fillOpacity: 0.75, radius: Sesion.radioParPintadas, startAngle: grados*ind, endAngle: grados*(ind+1)})
 								.bindPopup(popupParcela(plot), {maxWidth: 800})
 								//.on('dblclick ', function(e) { Mimapa.setView([plot.lat, plot.lng], config.zArbol + 2); }) // añado aquí también handler de dblclick 	
@@ -268,7 +291,7 @@ function pintarParcelas(puris) {
 			}
 			else { // sólo un color
 				// creo círculo y lo guardo, lo añado al layer group y pongo popup
-				Sesion.parPintadas[plot.iri] = new Circle(pcentro, {color: colext, ...trazo, fillColor: colint,
+				Sesion.parPintadas[plot.iri] = new Circle(pcentro, {...trazo, fillColor: colint, ...bordeParcela(colext, colint),
 						fillOpacity: rellenoParcela(colint), radius: Sesion.radioParPintadas})
 					.bindPopup(popupParcela(plot), {maxWidth: 800})
 					//.on('dblclick ', function(e) { Mimapa.setView([plot.lat, plot.lng], config.zArbol + 2); }) // añado aquí también handler de dblclick 	
@@ -421,4 +444,4 @@ function quitarParcelas() {
 	Sesion.parPopupsRegenerar = {};
 }
 
-export { estiloParcelas, pintarParcelas, ajustarColorParcelas, ajustarPopupsParcelas, popupParcela, quitarParcelas, parcelaVisible, inventariosSeguimiento, grupoClaseActivo };
+export { claveTrazoParcelas, estiloParcelas, pintarParcelas, ajustarColorParcelas, ajustarPopupsParcelas, popupParcela, quitarParcelas, parcelaVisible, inventariosSeguimiento, grupoClaseActivo };

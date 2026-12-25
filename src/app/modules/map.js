@@ -11,8 +11,8 @@ import { getGrid, getGridBounds } from './grid.js';
 import { discoverPatchesInCell, processPatches, discoverPlotsInCell, teselaVisibleEnZoom } from './dataManager.js';
 import { pintarProvincias, quitarProvincias } from './provinces.js';
 import { cargarMunis, quitarMunis } from './municipalities.js';
-import { pintarTeselas, quitarTeselas, popupTesela } from './patches.js';
-import { pintarParcelas, quitarParcelas, popupParcela, ajustarColorParcelas, estiloParcelas } from './plots.js';
+import { pintarTeselas, quitarTeselas, popupTesela, realceTesela } from './patches.js';
+import { pintarParcelas, quitarParcelas, popupParcela, ajustarColorParcelas, claveTrazoParcelas } from './plots.js';
 import { pintarArboles, quitarArboles } from './trees.js';
 import { getMapaActivo, getCapaMapa } from './forestexp.js';
 import { initMapEvent, sendTimedEvent, sendMapTimeoutEvent, setEventData } from './events.js';
@@ -97,32 +97,8 @@ function inicializarMapa() {
 				// regenero y abro
 				const popup = popupTesela(Datos.teselas[iri]); // obtengo el popup
 				Sesion.tesPintadas[iri].bindPopup(popup).on({
-					popupopen: function(e) { // realce
-						let layer = e.target;
-						if (Sesion.estado.mapType === config.mapConfig.mapType[1]) // capa satélite
-							layer.setStyle({
-								fillOpacity: 0.3, //0.2,
-								weight: 1.2 //0.9
-							});
-						else
-							layer.setStyle({
-								fillOpacity: 0.4,
-								weight: 1.5
-							});
-					},
-					popupclose: function(e) { // quitar realce
-						let layer = e.target;
-						if (Sesion.estado.mapType === config.mapConfig.mapType[1]) // capa satélite
-							layer.setStyle({
-								fillOpacity: 0.05, //0.1,
-								weight: 0.4 //0.3
-							});							
-						else
-							layer.setStyle({
-								fillOpacity: 0.3,
-								weight: 0.5
-							});
-					}
+					popupopen: e => realceTesela(e.target, iri, true),
+					popupclose: e => realceTesela(e.target, iri, false)
 				});
 				Sesion.tesPintadas[iri].openPopup(latlng);
 			}
@@ -298,7 +274,7 @@ async function actualizarMapa() {
 	// detecto si hay que mostrar las teselas
 	//if (Sesion.estado.layer === "landcover")
 	if (capaActiva && (Sesion.estado.mapDetails === "patches" ||
-			(Sesion.estado.mapDetails === "auto" && Sesion.estado.mapType === "default" && Sesion.zoom >= config.zParcela))) {
+			(Sesion.estado.mapDetails === "auto" && Sesion.zoom >= config.zParcela))) { // dic-26: también con satélite (estilo propio)
 		Sesion.infoTeselas.pintar = true;		
 	}
 	// procesamiento teselas	
@@ -405,7 +381,7 @@ async function actualizarMapa() {
 			const radio = Sesion.zoom > config.zCambioRadio? config.radioParcela - (config.radioParcela - config.radioParcelaN3)*(Sesion.zoom - config.zCambioRadio)/(config.zArbol - config.zCambioRadio)
 				 : config.radioParcela;
 			// si no coincide el radio o el trazo (dic-26: cambia con el zoom) con el de la sesión, me cargo la capa
-			const trazo = JSON.stringify(estiloParcelas(Sesion.zoom));
+			const trazo = claveTrazoParcelas(Sesion.zoom); // dic-26: cambia con el zoom y con el mapa base
 			if (radio != Sesion.radioParPintadas || trazo !== Sesion.trazoParPintadas)
 				quitarParcelas();
 			// guardo radio y trazo de la sesión

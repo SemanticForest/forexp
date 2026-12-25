@@ -369,6 +369,26 @@
 	"radioParcelaN3": 25,
 	// tope de la escala de color de las parcelas (pies/ha) mientras no llega el percentil 99 de cada taxón (dic-26)
 	"ntSatParcela": 1500,
+	// dic-26: estilo de las capas, para ajustarlo sin tocar el código (los valores por omisión están en el código; aquí sólo hace
+	// falta lo que se cambie). Teselas (patches.js): grosor y opacidad del borde (monte y resto), relleno, zoom y grosor finos;
+	// con satélite, zSatFino es el zoom hasta el que los bordes del monte son más tenues
+	"estiloTeselas": { "peso": 0.5, "opacidadMonte": 0.9, "opacidadResto": 0.45, "relleno": 0.4, "zFino": 7, "pesoFino": 0.3 },
+	// parcelas (plots.js): borde según el zoom (hasta zFino, hasta zMedio y el resto) y relleno (las que no pasan el filtro, rellenoFuera)
+	"estiloParcelas": { "zFino": 9, "zMedio": 10, "pesoFino": 1, "pesoMedio": 1.5, "peso": 2, "opacidadFino": 0.7, "opacidad": 1,
+		"relleno": 0.75, "rellenoFuera": 0.5 },
+	// provincias y municipios con satélite (util.js): velo con y sin taxones, realce, borde (opacidad y grosor; en municipios,
+	// según el zoom: hasta zMunisFino, hasta zMunisMedio y el resto); umbralVelo: con taxones, sin velo por debajo de esa fracción
+	// del tope de la escala
+	"estiloSatelite": { "veloTaxones": 0.35, "veloSinTaxones": 0.05, "veloRealce": 0.1, "opacidadBorde": 0.4, "pesoProvincias": 1.5,
+		"zMunisFino": 6, "zMunisMedio": 8, "pesoMunisFino": 0.5, "pesoMunisMedio": 0.9, "pesoMunis": 1.3, "umbralVelo": 0.05,
+		// teselas con satélite: tres tramos de zoom (hasta zMuyBajo, hasta zBajo y el resto), un valor por tramo
+		"teselas": { "zMuyBajo": 7, "zBajo": 10,
+			"taxon": { "peso": [0.3, 0.6, 1], "borde": [0.6, 0.8, 0.9], "relleno": [0.45, 0.3, 0.25] },
+			"monteSinTaxon": { "peso": [0.2, 0.4, 0.5], "borde": [0.1, 0.35, 0.3], "relleno": [0, 0.06, 0.08] },
+			"monte": { "peso": [0.3, 0.4, 0.6], "borde": [0.3, 0.45, 0.8], "relleno": [0.12, 0.12, 0.12] },
+			"otrosUsos": { "relleno": 0.18 } },
+		// parcelas que no pasan el filtro con satélite: relleno hasta el zMedio de estiloParcelas y a partir de ahí
+		"parcelas": { "rellenoFueraBajo": 0.3, "rellenoFuera": 0.5 } },
 	
 	"colores": [
 		['#E8F5E9', '#C8E6C9', '#A5D6A7', '#81C784', '#66BB6A', '#4CAF50', '#43A047', '#388E3C', '#2E7D32', '#1B5E20'],

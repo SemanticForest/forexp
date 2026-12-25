@@ -393,5 +393,43 @@ function leerColoresTaxonesSesion() {
 	}
 }
 
-export { guardarColoresTaxonesSesion, leerColoresTaxonesSesion, string2loc, loc2string, getPreferredLang, getDate, getLiteral, uriToLiteral, firstUppercase, indexOfNormalized, 
+// dic-26: ESTILO DE PROVINCIAS Y MUNICIPIOS SOBRE LA IMAGEN DE SATÉLITE (se ajusta con config.estiloSatelite). El relleno es un
+// velo del color del mapa normal, sólo donde hay algo que mostrar (con taxones, los que no tienen ninguno van sin velo); el borde,
+// blanco y algo transparente, más fino en los municipios con zoom bajo (si no, a escala de España es todo frontera)
+// umbralVelo: con taxones, sin velo si su densidad no llega a esa fracción del tope de la escala (presencia testimonial).
+// teselas: tres tramos de zoom (hasta zMuyBajo, hasta zBajo y el resto); cada lista da el valor de cada tramo. parcelas: relleno
+// de las que no pasan el filtro (con zoom hasta zBajo, más tenue, para que no emborronen)
+const ESTILO_SATELITE = (() => {
+	const def = { veloTaxones: 0.35, veloSinTaxones: 0.05, veloRealce: 0.1, opacidadBorde: 0.4, umbralVelo: 0.05,
+		pesoProvincias: 1.5, zMunisFino: 6, zMunisMedio: 8, pesoMunisFino: 0.5, pesoMunisMedio: 0.9, pesoMunis: 1.3,
+		teselas: { zMuyBajo: 7, zBajo: 10,
+			taxon: { peso: [0.3, 0.6, 1], borde: [0.6, 0.8, 0.9], relleno: [0.45, 0.3, 0.25] },
+			monteSinTaxon: { peso: [0.2, 0.4, 0.5], borde: [0.1, 0.35, 0.3], relleno: [0, 0.06, 0.08] },
+			monte: { peso: [0.3, 0.4, 0.6], borde: [0.3, 0.45, 0.8], relleno: [0.12, 0.12, 0.12] },
+			otrosUsos: { relleno: 0.18 } },
+		parcelas: { rellenoFueraBajo: 0.3, rellenoFuera: 0.5 } };
+	const cfg = config.estiloSatelite || {};
+	const r = Object.assign({}, def, cfg);
+	r.teselas = Object.assign({}, def.teselas, cfg.teselas || {});
+	for (const k of ['taxon', 'monteSinTaxon', 'monte', 'otrosUsos'])
+		r.teselas[k] = Object.assign({}, def.teselas[k], (cfg.teselas || {})[k] || {});
+	r.parcelas = Object.assign({}, def.parcelas, cfg.parcelas || {});
+	return r;
+})();
+// tramo de zoom de las teselas con satélite (0, 1 o 2)
+function tramoTeselasSatelite(zoom) {
+	const t = ESTILO_SATELITE.teselas;
+	return zoom <= t.zMuyBajo? 0 : (zoom <= t.zBajo? 1 : 2);
+}
+function pesoMunisSatelite(zoom) {
+	const e = ESTILO_SATELITE;
+	return zoom <= e.zMunisFino? e.pesoMunisFino : (zoom <= e.zMunisMedio? e.pesoMunisMedio : e.pesoMunis);
+}
+function veloSatelite(hayDatos, conTaxones) {
+	if (!hayDatos)
+		return 0;
+	return conTaxones? ESTILO_SATELITE.veloTaxones : ESTILO_SATELITE.veloSinTaxones;
+}
+
+export { ESTILO_SATELITE, pesoMunisSatelite, veloSatelite, tramoTeselasSatelite, guardarColoresTaxonesSesion, leerColoresTaxonesSesion, string2loc, loc2string, getPreferredLang, getDate, getLiteral, uriToLiteral, firstUppercase, indexOfNormalized, 
 	getAllSubclasses, expandPrefix, applyPrefix, getColor, getColorMix, configurarModal };

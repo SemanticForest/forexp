@@ -7,7 +7,7 @@ import Mustache from 'mustache';
 import { Sesion, Datos, Layers } from '../main.js';
 import { Mimapa } from './map.js';
 import { sumPropInfoTaxon, getTaxonLabel, correspondenciaTaxonMulti } from './taxons.js';
-import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang } from './util.js';
+import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang, ESTILO_SATELITE, veloSatelite } from './util.js';
 import { GeoJSON, DomEvent } from 'leaflet';
 
 
@@ -78,13 +78,26 @@ function ajustarPopupsProvincias() {
 function estiloProvincia(prov) {
 	const sat = Sesion.estado.mapType === config.mapConfig.mapType[1]; // capa satélite
 	return {
-		fillColor: sat? config.colores[config.coltesimpind][6] : colorProvincia(prov.properties, false), // color de relleno  
-		weight: sat? 1.5 : 1,
-		opacity: 1,
+		// dic-26: con satélite (valores en ESTILO_SATELITE, util.js), el relleno del mapa normal como velo, sólo si hay algo que
+		// mostrar, y el borde blanco, algo transparente
+		fillColor: colorProvincia(prov.properties, false), // color de relleno  
+		weight: sat? ESTILO_SATELITE.pesoProvincias : 1,
+		opacity: sat? ESTILO_SATELITE.opacidadBorde : 1,
 		color: sat? config.colores[config.coltesimpind][1] : colorProvincia(prov.properties, true),
 		dashArray: '1',
-		fillOpacity: sat? 0.1 : 0.3
+		fillOpacity: sat? veloProvinciaSatelite(prov.properties) : 0.3
 	};
+}
+function veloProvinciaSatelite(prprops) {
+	const ifn = Sesion.estado.ifn? Sesion.estado.ifn : config.ifnVersions[config.ifnVersions.length -1];
+	const conTaxones = Sesion.taxones.length > 0;
+	// con taxones, sin velo si su presencia es testimonial (por debajo de umbralVelo del máximo de las provincias)
+	const hay = conTaxones? Sesion.taxones.some(tx => {
+			const d = densidadProvincia(prprops, tx, ifn);
+			return d > 0 && d >= ESTILO_SATELITE.umbralVelo * Math.max(...featprovs.map(ft => densidadProvincia(ft.properties, tx, ifn)));
+		})
+		: densidadProvincia(prprops, config.treeUri, ifn) > 0;
+	return veloSatelite(hay, conTaxones);
 }
 function realceProvincia(e) {
 	if (Sesion.zoom >= config.zParcela)
@@ -94,7 +107,8 @@ function realceProvincia(e) {
 	layer.setStyle({
 		weight: sat? 3 : 2,
 		dashArray: '',
-		fillOpacity: sat? 0.2 : 0.4
+		opacity: 1,
+		fillOpacity: sat? veloProvinciaSatelite(layer.feature.properties) + ESTILO_SATELITE.veloRealce : 0.4
 	});
 }
 function quitarRealceProvincia(e) {

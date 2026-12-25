@@ -27,7 +27,7 @@ import { Sesion, Datos, Layers, Crafts } from '../main.js';
 import { Mimapa } from './map.js';
 import { getTaxonLabel } from './taxons.js';
 import { val, geomToGeoJSON } from './forestexp.js';
-import { getLiteral, getColor, getColorMix, getPreferredLang } from './util.js';
+import { getLiteral, getColor, getColorMix, getPreferredLang, ESTILO_SATELITE, pesoMunisSatelite, veloSatelite } from './util.js';
 
 
 import { logError } from './log.js';
@@ -66,7 +66,9 @@ function nivelMunis(zoom) {
 	return 0;
 }
 function claveDatos() {
-	return ifnActivo() + '|' + Sesion.taxones.join(',');
+	// dic-26: con satélite, el grosor del borde va con el zoom; si cambia, se reajusta el estilo
+	const sat = Sesion.estado.mapType === config.mapConfig.mapType[1]? '|' + pesoMunisSatelite(Mimapa.getZoom()) : '';
+	return ifnActivo() + '|' + Sesion.taxones.join(',') + sat;
 }
 function clavesTaxon() {
 	return ['all', ...Sesion.taxones];
@@ -278,8 +280,7 @@ function topeEscala(taxon) {
 function estiloMuni(feature) {
 	const sat = Sesion.estado.mapType === config.mapConfig.mapType[1]; // capa satélite
 	if (sat)
-		return { fillColor: config.colores[config.coltesimpind][6], weight: 1, opacity: 1,
-			color: config.colores[config.coltesimpind][1], fillOpacity: 0.1 };
+		return estiloMuniSatelite(Datos.munis[feature.properties.iri]);
 	const muni = Datos.munis[feature.properties.iri];
 	return {
 		fillColor: colorMuni(muni, false),
@@ -288,6 +289,16 @@ function estiloMuni(feature) {
 		color: colorMuni(muni, true),
 		fillOpacity: 0.5
 	};
+}
+// dic-26: con satélite (valores en ESTILO_SATELITE, util.js): velo del color del mapa normal sólo si hay algo (con taxones, si
+// tiene alguno) y borde blanco, más fino con zoom bajo
+function estiloMuniSatelite(muni) {
+	const conTaxones = Sesion.taxones.length > 0;
+	// con taxones, sin velo si su presencia es testimonial (por debajo de umbralVelo del tope de su escala)
+	const hay = muni && (conTaxones? Sesion.taxones.some(tx => piesHa(muni, tx) >= ESTILO_SATELITE.umbralVelo * topeEscala(tx) && piesHa(muni, tx) > 0)
+		: piesHa(muni, 'all') > 0);
+	return { fillColor: colorMuni(muni, false), fillOpacity: veloSatelite(hay, conTaxones),
+		color: config.colores[config.coltesimpind][1], opacity: ESTILO_SATELITE.opacidadBorde, weight: pesoMunisSatelite(Mimapa.getZoom()) };
 }
 function colorMuni(muni, esBorde) {
 	if (Sesion.taxones.length == 0)
@@ -309,7 +320,12 @@ function colorMuni(muni, esBorde) {
 function realceMuni(e) {
 	const sat = Sesion.estado.mapType === config.mapConfig.mapType[1];
 	// sin bringToFront: subiría el municipio por encima de las parcelas y dejaría de poder pulsarlas
-	e.target.setStyle({ weight: sat? 2.5 : 2, fillOpacity: sat? 0.2 : 0.65 });
+	if (sat) {
+		const base = estiloMuniSatelite(Datos.munis[e.target.feature.properties.iri]);
+		e.target.setStyle({ weight: base.weight + 1.5, opacity: 1, fillOpacity: base.fillOpacity + ESTILO_SATELITE.veloRealce });
+	}
+	else
+		e.target.setStyle({ weight: 2, fillOpacity: 0.65 });
 }
 function quitarRealceMuni(e) {
 	const layer = e.target;
