@@ -16,8 +16,7 @@ import { GeoJSON } from 'leaflet';
 // distinguir las teselas; los del resto (agrícola, improductivo, agua...) son más tenues: en el MFE25 las carreteras, caminos y
 // parcelas agrícolas son teselas estrechas y con el borde opaco se realzaban demasiado. Se pueden ajustar con
 // config.estiloTeselas ({ peso, opacidadMonte, opacidadResto })
-const ESTILO_TESELAS = Object.assign({ peso: 0.5, opacidadMonte: 0.9, opacidadResto: 0.45, relleno: 0.4, zFino: 7, pesoFino: 0.3,
-	},
+const ESTILO_TESELAS = Object.assign({ peso: 0.5, opacidadMonte: 0.9, opacidadResto: 0.45, relleno: 0.4, zFino: 7, pesoFino: 0.3 },
 	config.estiloTeselas || {});
 // dic-26: con zoom muy bajo (hasta zFino) los bordes formaban una trama muy densa: más finos
 function pesoTeselas() {
