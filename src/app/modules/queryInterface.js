@@ -42,7 +42,8 @@ function TextEngine(suggestPath, selectPath) {
 	// petición sugerencias
 	this.getSuggestions = async function(input) {
 		// preparo la url de la petición
-		const url = suggestPath + Mustache.render(config.solrConfig.suggestTemplate, {'input': input} );
+		// dic-26: codifico la entrada («&», «#», «+», espacios…), que va tal cual en la plantilla ({{{input}}})
+		const url = suggestPath + Mustache.render(config.solrConfig.suggestTemplate, {'input': encodeURIComponent(input)} );
 		// hago petición
 		const datos = await this.getData(url);
 		return datos;

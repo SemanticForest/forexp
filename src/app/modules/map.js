@@ -15,6 +15,7 @@ import { pintarTeselas, quitarTeselas, popupTesela, realceTesela } from './patch
 import { pintarParcelas, quitarParcelas, popupParcela, ajustarColorParcelas, claveTrazoParcelas } from './plots.js';
 import { pintarArboles, quitarArboles } from './trees.js';
 import { getMapaActivo, getCapaMapa } from './forestexp.js';
+import { logError } from './log.js';
 import { initMapEvent, sendTimedEvent, sendMapTimeoutEvent, setEventData } from './events.js';
 
 
@@ -488,7 +489,12 @@ async function actualizarMapa() {
 	}	
 	
 	// espero a que terminen todas las promesas de las celdas para hacer logging
-	await Promise.all(promesas);
+	// dic-26: allSettled, para que un fallo en una celda (p. ej. un 5xx de CRAFTS) no deje el mapa bloqueado hasta que
+	// venza el temporizador (la celda sigue pendiente y se vuelve a pedir en la siguiente actualización)
+	const resultados = await Promise.allSettled(promesas);
+	for (const r of resultados)
+		if (r.status === 'rejected')
+			logError('actualización del mapa', r.reason);
 	
 	// logging si no ha vencido el temporizador de actualización...
 	if (idtimeout == Sesion.idTimeoutActualizar) {
@@ -647,8 +653,8 @@ function finActualizarMapa() {
 			document.getElementById("questbotyes").addEventListener("click", function() {
 				// vamos al questionario (nueva pestaña)
 				const questurl = this.getAttribute("questurl");
-				const win = window.open(questurl, '_blank');
-				win.focus();
+				const win = window.open(questurl, '_blank', 'noopener');
+				if (win) win.focus(); // dic-26: null si el navegador bloquea la ventana
 				// no más cuestionarios
 				localStorage.setItem('cuestionarioNo', true);
 				// quito la alerta

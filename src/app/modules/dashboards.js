@@ -15,11 +15,31 @@ import { uriToLiteral, getLiteral, getDate, firstUppercase, configurarModal } fr
 import { initTimedEvent, setEventData, sendTimedEvent, sendEvent } from './events.js';
 
 
+// dic-26: gráficas y minimapa del dashboard en curso, para destruirlos antes de volver a pintarlo (al cambiar un color,
+// el idioma o la parcela se rehace el HTML; sin esto, las instancias anteriores de Chart.js y de Leaflet se quedaban vivas)
+let graficasDash = [];
+let minimapaDash = null;
+function registrarGrafica(ctx, opciones) {
+	const g = new Chart(ctx, opciones);
+	graficasDash.push(g);
+	return g;
+}
+function limpiarDashboard() {
+	for (const g of graficasDash)
+		g.destroy();
+	graficasDash = [];
+	if (minimapaDash) {
+		minimapaDash.remove();
+		minimapaDash = null;
+	}
+}
+
 async function dashboardParcela() {
 	// obtengo iri de la parcela
 	const piri = Sesion.estado.etid;
 	
 	// pongo spinner con mensaje de cargando
+	limpiarDashboard();
 	document.getElementById("mipagina").innerHTML = spinnerTemplate; 
 	window.scrollTo(0, 0);
 	
@@ -743,6 +763,7 @@ function renderDashboard(noTimedEvent) {
 	
 	// hago el rendering
 	const htmlcontent = Mustache.render(plotDashboardTemplate, opl);
+	limpiarDashboard();
 	document.getElementById("mipagina").innerHTML = htmlcontent;
 	
 	// preparo array de marcadores de árboles para la tabla
@@ -889,7 +910,7 @@ function renderDashboard(noTimedEvent) {
 		// recupero el canvas
 		const ctx = document.getElementById('speciesStockChart');
 		// pinto la densidad de árboles
-		const barChart = new Chart(ctx, {
+		const barChart = registrarGrafica(ctx, {
 			type: 'bar',
 			data: {
 				labels: species,
@@ -941,7 +962,7 @@ function renderDashboard(noTimedEvent) {
 		// recupero el canvas
 		const ctx = document.getElementById('speciesDCChart');		
 		// pinto la densidad de árboles
-		const barChart = new Chart(ctx, {
+		const barChart = registrarGrafica(ctx, {
 			type: 'bar',
 			data: {
 				labels: valoresDC.map(str => str + " cm"),
@@ -1009,7 +1030,7 @@ function renderDashboard(noTimedEvent) {
 		const bounds = new LatLngBounds(
 			new LatLng(pref.lat - offset, pref.lng - offset), //southWest
 			new LatLng(pref.lat + offset, pref.lng + offset)); //northEast			
-		const Minimapa = new LeafletMap('mapaparcela', {maxBounds: bounds, maxBoundsViscosity: config.geoMaxBoundsViscosity,
+		const Minimapa = minimapaDash = new LeafletMap('mapaparcela', {maxBounds: bounds, maxBoundsViscosity: config.geoMaxBoundsViscosity,
 				zoomControl: false, tapHold: false, doubleClickZoom: false, //scrollWheelZoom: 'center', 
 				wheelDebounceTime: 100, renderer: new Canvas()} )
 			.setView([pref.lat, pref.lng], config.zMiniMapa);
@@ -1063,7 +1084,7 @@ function renderDashboard(noTimedEvent) {
 			
 				// listener esri
 				le.addEventListener('click', function(e) {				
-					event.preventDefault(); // Prevent the default behavior of the hyperlink
+					e.preventDefault(); // Prevent the default behavior of the hyperlink
 					// cambio sólo el mapa base del minimapa (dic-26: no toco Sesion.estado.mapType)
 					tipoMini = tipoMini === config.mapConfig.mapType[0]?
 						config.mapConfig.mapType[1] : config.mapConfig.mapType[0];

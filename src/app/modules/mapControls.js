@@ -129,6 +129,7 @@ function cargarPanel() {
 		document.getElementById("in_lugares").addEventListener("search", async function(e) {
 			handleInputEvent(e);
 		});
+		let peticionLugares = 0;
 		async function handleInputEvent(e) {
 			// primero recupero la entrada
 			const entrada = document.getElementById("in_lugares").value;
@@ -165,8 +166,11 @@ function cargarPanel() {
 					document.getElementById("sugelugares").classList.add("d-none");
 				} else { // obtengo sugerencias y hago su render
 					document.getElementById("sugelugares").classList.remove("d-none");
+					// dic-26: sólo pinto las sugerencias de la última petición (las respuestas pueden llegar desordenadas)
+					const npet = ++peticionLugares;
 					const sugs = await obtenerSugerenciasLugares(entrada);
-					renderSugerenciasLugares(sugs);
+					if (npet === peticionLugares)
+						renderSugerenciasLugares(sugs);
 				}
 			} else {
 				// caso de la X del formulario... (quito las sugerencias y el marcador si lo hay)

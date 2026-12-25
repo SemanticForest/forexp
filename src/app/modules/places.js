@@ -53,7 +53,9 @@ async function obtenerSugerenciasLugares(entrada) {
 		else // si no hay resultados, mando un objeto nuevo
 			return {'numFound': 0};
 	} catch(err) {
-		reject(err);
+		// dic-26: antes reject(err), que no existe aquí (ReferenceError); sin sugerencias si falla Solr
+		console.error('Solr: ' + (err && err.mens ? err.mens : err));
+		return {'numFound': 0};
 	}
 }
 
