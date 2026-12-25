@@ -31,7 +31,7 @@ import bootstrap from "bootstrap/dist/js/bootstrap.bundle.min.js";
 import JSONCrush from 'jsoncrush';
 
 import { inicializarMapa, Mimapa } from './modules/map.js';
-import { string2loc, loc2string, getLiteral, expandPrefix, applyPrefix, uriToLiteral, configurarModal } from './modules/util.js';
+import { string2loc, loc2string, getLiteral, expandPrefix, applyPrefix, uriToLiteral, configurarModal, guardarColoresTaxonesSesion, leerColoresTaxonesSesion } from './modules/util.js';
 import { CraftsAPI, TextEngine } from './modules/queryInterface.js';
 import { getUsesInfo, getCodesInfo, getTaxonsInfo, getProvincesInfo } from './modules/dataManager.js';
 import { cargarPanel, cargarBotonesMapa, actualizarIdiomaPanel } from './modules/mapControls.js';
@@ -486,14 +486,12 @@ function cargarURL(inicial) {
 		for (let mappar in config.mapConfig)
 			Sesion.estado[mappar] = config.mapConfig[mappar][0];
 		Sesion.estado.ifn = config.ifnVersions[config.ifnVersions.length-1];
-		// asigno colores iniciales: los que eligió el usuario para cada posición (#1, #2…) en sesiones anteriores, guardados
-		// en el navegador (localStorage, no en la URL; dic-26), si siguen siendo válidos y no se repiten; el resto, al azar
-		let guardados = [];
+		// asigno colores iniciales (dic-26): los de esta sesión del navegador para cada posición (#1, #2…), si siguen siendo
+		// válidos y no se repiten (al recargar la página no cambian); el resto, al azar. No se guardan de forma permanente
+		const guardados = leerColoresTaxonesSesion() || [];
 		try {
-			guardados = JSON.parse(localStorage.getItem('taxonesColores')) || [];
-		} catch (e) {
-			guardados = [];
-		}
+			localStorage.removeItem('taxonesColores'); // lo que guardaba antes de forma permanente (dic-26)
+		} catch (e) { /* sin almacenamiento */ }
 		for (let ind = 0 ; ind < config.maxTaxonFilters; ind++) {
 			const g = Array.isArray(guardados)? guardados[ind] : undefined;
 			if (config.coltxinds.includes(g) && !Sesion.taxonesColores.includes(g))
@@ -507,6 +505,7 @@ function cargarURL(inicial) {
 				Sesion.taxonesColores[ind] = cols[Math.floor(Math.random() * cols.length)];
 			}
 		}
+		guardarColoresTaxonesSesion(Sesion.taxonesColores);
 	}
 
 	// 2) actualizo el estado de la sesión a partir de la URL	

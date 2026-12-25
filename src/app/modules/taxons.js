@@ -8,7 +8,7 @@ import noUiSlider from 'nouislider';
 import { Sesion, Datos, cargarURL, obtenerURL } from '../main.js';
 import { filtroTaxonesTemplate, coloresTemplate, taxonesSubheadingTemplate, sugeTaxonesTemplate, 
 	taxonesBlockTemplate, taxonModalTemplate, filterPlotModalTemplate, footerFilterPlot } from '../data/htmlTemplates.js';
-import { getLiteral, uriToLiteral, firstUppercase, indexOfNormalized, configurarModal } from './util.js';
+import { getLiteral, uriToLiteral, firstUppercase, indexOfNormalized, configurarModal, guardarColoresTaxonesSesion } from './util.js';
 import { renderEntradaLugares } from './places.js';
 import { ajustarColorProvincias, ajustarPopupsProvincias } from './provinces.js';
 import { ajustarMunis } from './municipalities.js';
@@ -243,6 +243,7 @@ function visualizarFiltrosTaxon() {
 				Sesion.taxonesColores.splice(ind, 1); // lo borro de la posición en que estaba
 				Sesion.taxonesColores.splice(Sesion.taxones.length, 0, col); // lo coloco justo después
 				//Sesion.taxonesColores.push(col);
+				guardarColoresTaxonesSesion(Sesion.taxonesColores);
 			
 				// reajusto URL, pero no la cargo
 				history.replaceState(Sesion.estado, "", obtenerURL());
@@ -296,22 +297,7 @@ function visualizarFiltrosTaxon() {
 						Sesion.taxonesColores[i] = otroc;						
 					}
 				}
-				// guardo la elección en el navegador para próximas sesiones (dic-26): sólo los colores de los filtros a la vista,
-				// por posición, respetando lo guardado para las demás posiciones
-				try {
-					let guardados = JSON.parse(localStorage.getItem('taxonesColores')) || [];
-					if (!Array.isArray(guardados))
-						guardados = [];
-					for (let i = 0; i < Sesion.taxones.length; i++)
-						guardados[i] = Sesion.taxonesColores[i];
-					// sin repetidos: si un color elegido estaba guardado en otra posición, la libero
-					for (let i = Sesion.taxones.length; i < guardados.length; i++)
-						if (Sesion.taxonesColores.slice(0, Sesion.taxones.length).includes(guardados[i]))
-							guardados[i] = null;
-					localStorage.setItem('taxonesColores', JSON.stringify(guardados));
-				} catch (e) {
-					console.warn('No se pueden guardar los colores de los taxones', e);
-				}
+				guardarColoresTaxonesSesion(Sesion.taxonesColores);
 				// cambio el color del filtro de taxón
 				this.closest('.div_filtro_taxon').style.backgroundColor = config.colores[cind][1];
 			

@@ -379,5 +379,20 @@ function configurarModal(opciones, titulo, body, footer) {
 }
 
 
-export { string2loc, loc2string, getPreferredLang, getDate, getLiteral, uriToLiteral, firstUppercase, indexOfNormalized, 
+// dic-26: colores de los filtros de taxón (por posición) en la sesión del navegador, para que no cambien al recargar
+function guardarColoresTaxonesSesion(colores) {
+	try {
+		sessionStorage.setItem('taxonesColoresSesion', JSON.stringify(colores));
+	} catch (e) { /* sin almacenamiento */ }
+}
+function leerColoresTaxonesSesion() {
+	try {
+		const c = JSON.parse(sessionStorage.getItem('taxonesColoresSesion'));
+		return Array.isArray(c)? c : null;
+	} catch (e) {
+		return null;
+	}
+}
+
+export { guardarColoresTaxonesSesion, leerColoresTaxonesSesion, string2loc, loc2string, getPreferredLang, getDate, getLiteral, uriToLiteral, firstUppercase, indexOfNormalized, 
 	getAllSubclasses, expandPrefix, applyPrefix, getColor, getColorMix, configurarModal };
