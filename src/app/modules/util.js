@@ -67,21 +67,20 @@ function getColor(valor, valormax, colores) {
 }
 
 // me baso en la librería mix-css-color
-function getColorMix(colores) {
-	if (colores.length == 1)
-		return colores[0];
-	else if (colores.length == 2)
-		return mix(colores[0], colores[1], 50).hex;
-	else if (colores.length == 3) {
-		const caux = mix(colores[0], colores[1], 50).hex;
-		return mix(caux, colores[2], 67).hex;
+// dic-26: mezcla ponderada (pesos opcionales: sin ellos, a partes iguales) y para cualquier número de colores; antes, con 4
+// colores, se repetía el segundo y no entraba el cuarto. Se va acumulando: cada color nuevo entra con su peso frente a la suma
+// de los anteriores
+function getColorMix(colores, pesos) {
+	if (!colores || colores.length == 0)
+		return undefined;
+	const w = (pesos && pesos.length == colores.length && pesos.every(p => p > 0))? pesos : colores.map(() => 1);
+	let color = colores[0];
+	let acum = w[0];
+	for (let i = 1; i < colores.length; i++) {
+		color = mix(color, colores[i], 100 * acum / (acum + w[i])).hex;
+		acum += w[i];
 	}
-	else if (colores.length == 4) {
-		const caux0 = mix(colores[0], colores[1], 50).hex;
-		const caux1 = mix(colores[1], colores[2], 50).hex;
-		return mix(caux0, caux1, 50).hex;
-	}
-	return undefined;
+	return color;
 }
 
 // cad es una cadena con un prefijo, ej. ifn:Class1

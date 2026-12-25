@@ -125,6 +125,7 @@ function colorParcela(plot) {
 		// preinicializo
 		let colext = [];
 		let colint = [];
+		let pesos = []; // dic-26: pies de cada taxón, para ponderar las mezclas
 		// extraigo los colores
 		for (let ind = 0; ind < Sesion.taxones.length; ind++) {			
 			const tx = Sesion.taxones[ind];
@@ -132,7 +133,8 @@ function colorParcela(plot) {
 			if (nttx > 0 && pasaFiltroParcela(plot, tx)) {
 				// incluyo colores
 				colext.push( config.colores[Sesion.taxonesColores[ind]][8] );
-				colint.push( colorDensidad(nttx, plot.ifn, tx, config.colores[Sesion.taxonesColores[ind]]) );			
+				colint.push( colorDensidad(nttx, plot.ifn, tx, config.colores[Sesion.taxonesColores[ind]]) );
+				pesos.push(nttx);
 			}
 		}
 		// actúo según el resultado
@@ -141,8 +143,8 @@ function colorParcela(plot) {
 		else if (colext.length == 1)
 			return { colext: colext[0], colint: colint[0] }; // devuelvo un único color (sin arrays)
 		else
-			return { colext: getColorMix(colext), // en el exterior devuelvo mezcla
-				colint: colint };
+			return { colext: getColorMix(colext, pesos), // en el exterior devuelvo mezcla
+				colint: colint, pesos: pesos };
 	}
 }
 
@@ -157,12 +159,12 @@ function ajustarColorParcelas(puris) {
 	for (let puri of puris) {
 		if (Sesion.parPintadas[puri]) {
 			const plot = Datos.parcelas[puri];
-			const { colext, colint } = colorParcela(plot);
+			const { colext, colint, pesos } = colorParcela(plot);
 			//const colint = colorParcela(plot, false);
 			//const colext = colorParcela(plot, true);
 			// ajusto multi
 			if (Array.isArray(colint))		
-				Sesion.parPintadasMulti[puri] = [colext, getColorMix(colint)];
+				Sesion.parPintadasMulti[puri] = [colext, getColorMix(colint, pesos)];
 			else
 				delete Sesion.parPintadasMulti[puri];
 			// número de colores
@@ -233,13 +235,13 @@ function pintarParcelas(puris) {
 			if (!parcelaVisible(plot))
 				continue;
 			const pcentro = new LatLng(plot.lat, plot.lng);
-			const { colext, colint } = colorParcela(plot);
+			const { colext, colint, pesos } = colorParcela(plot);
 			//const colint = colorParcela(plot, false);
 			//const colext = colorParcela(plot, true);
 			// si hay varios colores...
 			if (Array.isArray(colint)) {
 				// es multi, guardo colores agregados
-				Sesion.parPintadasMulti[plot.iri] = [colext, getColorMix(colint)];
+				Sesion.parPintadasMulti[plot.iri] = [colext, getColorMix(colint, pesos)];
 				if (modomono) { // en modo mono...
 					// creo círculo y lo guardo, lo añado al layer group y pongo popup
 					Sesion.parPintadas[plot.iri] = new Circle(pcentro, {color: Sesion.parPintadasMulti[plot.iri][0], 

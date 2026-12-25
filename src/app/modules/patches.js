@@ -16,7 +16,8 @@ import { GeoJSON } from 'leaflet';
 // distinguir las teselas; los del resto (agrícola, improductivo, agua...) son más tenues: en el MFE25 las carreteras, caminos y
 // parcelas agrícolas son teselas estrechas y con el borde opaco se realzaban demasiado. Se pueden ajustar con
 // config.estiloTeselas ({ peso, opacidadMonte, opacidadResto })
-const ESTILO_TESELAS = Object.assign({ peso: 0.5, opacidadMonte: 0.9, opacidadResto: 0.45, relleno: 0.4, zFino: 7, pesoFino: 0.3 },
+const ESTILO_TESELAS = Object.assign({ peso: 0.5, opacidadMonte: 0.9, opacidadResto: 0.45, relleno: 0.4, zFino: 7, pesoFino: 0.3,
+	},
 	config.estiloTeselas || {});
 // dic-26: con zoom muy bajo (hasta zFino) los bordes formaban una trama muy densa: más finos
 function pesoTeselas() {
@@ -117,8 +118,8 @@ function colorTesela(tesela, esBorde) {
 	if (tesela.forestal) { // uso forestal
 		// SELECCIÓN DE COLORES SI HAY FILTRO DE TAXÓN
 		if (Sesion.taxones.length > 0) {	
-			// preparo colores a mezclar
-			let cols = [];
+			// dic-26: porcentaje de cada taxón filtrado en la tesela; el color sale después según cuántos coinciden
+			const coinc = [];
 			for (let ind =0; ind < Sesion.taxones.length; ind++) {
 				const tx = Sesion.taxones[ind];
 				// calculo porcentaje de cada taxón filtrado para la tesela				
@@ -132,14 +133,8 @@ function colorTesela(tesela, esBorde) {
 					const infosar = Array.isArray(tesela.infoSpecies)? tesela.infoSpecies : [ tesela.infoSpecies ];
 					for (let is of infosar) {
 						// si hay coincidencia con la especie filtrada, adentro
-						if (txexpuris.has(is.species)) {
-							if (esBorde) { // si es borde...
-								cols.push(config.colores[Sesion.taxonesColores[ind]][nivBorde]);
-								break;
-							}
-							else // en otro caso
-								porc += is.percOccupation;
-						}
+						if (txexpuris.has(is.species))
+							porc += is.percOccupation;
 					}
 				}
 				else if (tesela.infoSoil) { // 2021-05-24 revisión caso portugués, la información de especie puede estar en el uso...
@@ -149,14 +144,8 @@ function colorTesela(tesela, esBorde) {
 						if (Datos.usos[isoil.soilUse] && Datos.usos[isoil.soilUse].species) {
 							const spa = Array.isArray(Datos.usos[isoil.soilUse].species)? Datos.usos[isoil.soilUse].species : [Datos.usos[isoil.soilUse].species];
 							// si hay coincidencia con la especie filtrada, adentro
-							if (spa.some(sp => txexpuris.has(sp))) {
-								if (esBorde) { // si es borde...
-									cols.push(config.colores[Sesion.taxonesColores[ind]][nivBorde]);
-									break;
-								}
-								else // en otro caso
-									porc += isoil.percOccupation;
-							}
+							if (spa.some(sp => txexpuris.has(sp)))
+								porc += isoil.percOccupation;
 						}
 					}			
 				}
@@ -164,24 +153,21 @@ function colorTesela(tesela, esBorde) {
 					for (let tuso of tesusos) {
 						if (Datos.usos[tuso] && Datos.usos[tuso].species) {
 							const spa = Array.isArray(Datos.usos[tuso].species)? Datos.usos[tuso].species : [ Datos.usos[tuso].species ];
-							if (spa.some(sp => txexpuris.has(sp))) {
-								if (esBorde) { // si es borde...
-									cols.push(config.colores[Sesion.taxonesColores[ind]][nivBorde]);
-									break;
-								}
-								else // en otro caso
-									porc = 70; // pongo 70 por defecto (no puedo deducir más)
-							}
+							if (spa.some(sp => txexpuris.has(sp)))
+								porc = 70; // pongo 70 por defecto (no puedo deducir más)
 						}		
 					}
 				}				
-				// si es mayor que 0 obtengo color y guardo
-				if (porc > 0) // caso sin filtros y no borde: asigno un 10% de bonus y saturo al 100%
-					cols.push(getColor(porc + 10, 100, config.colores[Sesion.taxonesColores[ind]]));
-			}		
-			// si hay algún color...
-			if (cols.length > 0)
-				return getColorMix(cols);
+				if (porc > 0)
+					coinc.push({ ind: ind, porc: porc });
+			}
+			// color de cada taxón (relleno con un 10% de bonus, saturando al 100%) y, si hay varios, mezcla ponderada por su
+			// porcentaje en la tesela (dic-26; antes, a partes iguales)
+			if (coinc.length > 0) {
+				const paleta = c => config.colores[Sesion.taxonesColores[c.ind]];
+				const cols = coinc.map(c => esBorde? paleta(c)[nivBorde] : getColor(c.porc + 10, 100, paleta(c)));
+				return getColorMix(cols, coinc.map(c => c.porc));
+			}
 		}
 		// SELECCIÓN DE COLOR SIN FILTRO DE TAXÓN
 		ind0 = config.coltesforind; // verde claro (color de teselas de monte)

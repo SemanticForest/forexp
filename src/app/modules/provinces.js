@@ -304,16 +304,18 @@ function colorProvincia(prprops, esBorde) {
 		let color = config.colores[config.colplotind][0]; // color por defecto
 		const taxones = Sesion.taxones.length > 0? Sesion.taxones : [config.treeUri];
 		const cols = [];
+		const pesos = []; // dic-26: mezcla ponderada por la densidad de cada taxón
 		for (let ind = 0; ind < taxones.length; ind++) {
 			const dens = densidadProvincia(prprops, taxones[ind], ifn);
 			if (dens > 0) {
 				const max = Math.max(...featprovs.map(ft => densidadProvincia(ft.properties, taxones[ind], ifn)));
 				const paleta = Sesion.taxones.length > 0? config.colores[Sesion.taxonesColores[ind]] : config.colores[config.colplotind];
 				cols.push(getColor(dens, max, paleta));
+				pesos.push(dens);
 			}
 		}
 		if (cols.length > 0)
-			color = getColorMix(cols);
+			color = getColorMix(cols, pesos);
 		return color;
 	}
 }

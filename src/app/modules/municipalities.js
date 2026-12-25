@@ -293,15 +293,18 @@ function colorMuni(muni, esBorde) {
 	if (Sesion.taxones.length == 0)
 		return esBorde? config.colores[config.colplotind][5] : getColor(piesHa(muni, 'all'), topeEscala('all'), config.colores[config.colplotind]);
 	const cols = [];
+	const pesos = []; // dic-26: mezcla ponderada por los pies/ha de cada taxón
 	for (let ind = 0; ind < Sesion.taxones.length; ind++) {
 		const tx = Sesion.taxones[ind];
 		const v = piesHa(muni, tx);
-		if (v > 0)
+		if (v > 0) {
 			cols.push(esBorde? config.colores[Sesion.taxonesColores[ind]][5] : getColor(v, topeEscala(tx), config.colores[Sesion.taxonesColores[ind]]));
+			pesos.push(v);
+		}
 	}
 	if (cols.length == 0) // sin ninguno de los taxones
 		return esBorde? config.colores[config.colplotind][3] : config.colores[config.colplotind][0];
-	return getColorMix(cols);
+	return getColorMix(cols, pesos);
 }
 function realceMuni(e) {
 	const sat = Sesion.estado.mapType === config.mapConfig.mapType[1];
