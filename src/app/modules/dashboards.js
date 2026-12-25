@@ -1014,7 +1014,9 @@ function renderDashboard(noTimedEvent) {
 				wheelDebounceTime: 100, renderer: new Canvas()} )
 			.setView([pref.lat, pref.lng], config.zMiniMapa);
 		// cargo el tile layer que corresponda
-		const gc = obtenerConfigMapaBaseMini();
+		// dic-26: el mapa base del minimapa parte del del mapa, pero cambiarlo aquí no afecta al mapa (Sesion.estado.mapType)
+		let tipoMini = Sesion.estado.mapType;
+		const gc = obtenerConfigMapaBaseMini(tipoMini);
 		let Mitilelayer = gc.wms? new WMSTileLayer(gc.url, gc.options).addTo(Minimapa) : new TileLayer(gc.url, gc.options).addTo(Minimapa);
 		
 		// REPOSICIONO CONTROLES DE ZOOM Y MUESTRO ESCALA DEL MAPA
@@ -1027,7 +1029,7 @@ function renderDashboard(noTimedEvent) {
 		}
 	
 		// pinto los 4 círculos de las parcelas: 5, 10, 15, 25m
-		let circulos = pintarCirculos(Minimapa, pref.lat, pref.lng);
+		let circulos = pintarCirculos(Minimapa, pref.lat, pref.lng, tipoMini);
 		
 		// pinto los árboles de la parcela
 		for (const arb of opl.trees) {
@@ -1054,7 +1056,7 @@ function renderDashboard(noTimedEvent) {
 				le.href = "#";
 				le.setAttribute("role", "button");
 				const les = DomUtil.create('span', 'bi bi-layers-fill', le);
-				if (Sesion.estado.mapType === config.mapConfig.mapType[1]) { // satélite
+				if (tipoMini === config.mapConfig.mapType[1]) { // satélite
 					le.setAttribute("style", "background-color: #6c757d;");
 					les.setAttribute("style", "color: white;");
 				}
@@ -1062,17 +1064,18 @@ function renderDashboard(noTimedEvent) {
 				// listener esri
 				le.addEventListener('click', function(e) {				
 					event.preventDefault(); // Prevent the default behavior of the hyperlink
-					// actualizo Sesion.estado.mapType
-					Sesion.estado.mapType = Sesion.estado.mapType === config.mapConfig.mapType[0]?
+					// cambio sólo el mapa base del minimapa (dic-26: no toco Sesion.estado.mapType)
+					tipoMini = tipoMini === config.mapConfig.mapType[0]?
 						config.mapConfig.mapType[1] : config.mapConfig.mapType[0];
-					// actualizo minimapa
-					const newgc = obtenerConfigMapaBaseMini();
+					// actualizo minimapa (quito la capa anterior)
+					Minimapa.removeLayer(Mitilelayer);
+					const newgc = obtenerConfigMapaBaseMini(tipoMini);
 					for (let clave of Object.keys(Minimapa.attributionControl._attributions))
 						Minimapa.attributionControl.removeAttribution(clave);
 					Mitilelayer = newgc.wms? new WMSTileLayer(newgc.url, newgc.options).addTo(Minimapa) :
 						 new TileLayer(newgc.url, newgc.options).addTo(Minimapa);
 					// actualizo aspecto botón
-					if (Sesion.estado.mapType === config.mapConfig.mapType[1]) {					
+					if (tipoMini === config.mapConfig.mapType[1]) {
 						document.querySelector(".esri").style.backgroundColor = "#6c757d";
 						document.querySelector(".esri span").style.color = "white";
 					}
@@ -1083,7 +1086,7 @@ function renderDashboard(noTimedEvent) {
 					// actualizo círculos
 					for (const circ of circulos)
 						Minimapa.removeLayer(circ);
-					circulos = pintarCirculos(Minimapa, pref.lat, pref.lng);
+					circulos = pintarCirculos(Minimapa, pref.lat, pref.lng, tipoMini);
 				});
 				return container;
 			}
@@ -1092,11 +1095,11 @@ function renderDashboard(noTimedEvent) {
 	}
 }
 
-function pintarCirculos(mm, lat, lng) {
+function pintarCirculos(mm, lat, lng, tipo) {
 	const imax = config.colores[config.colcircplotind].length - 1;
 	// creo los 4 círculos
-	const opacint = Sesion.estado.mapType === config.mapConfig.mapType[0]? 0.5 : 0.2;
-	const opacext = Sesion.estado.mapType === config.mapConfig.mapType[0]? 0.3 : 0.1;
+	const opacint = tipo === config.mapConfig.mapType[0]? 0.5 : 0.2;
+	const opacext = tipo === config.mapConfig.mapType[0]? 0.3 : 0.1;
 	const circulos = [];
 	circulos.push(new Circle([lat, lng],
 		{color: config.colores[config.colcircplotind][imax-6], weight: 1, radius: config.radioParcelaN3, fillOpacity: opacint})
@@ -1113,8 +1116,8 @@ function pintarCirculos(mm, lat, lng) {
 	return circulos;
 }
 
-function obtenerConfigMapaBaseMini() {
-	if (Sesion.estado.mapType === config.mapConfig.mapType[1]) // "satellite"
+function obtenerConfigMapaBaseMini(tipo) {
+	if (tipo === config.mapConfig.mapType[1]) // "satellite"
 		return config.geoConfigs.esriMini;
 	else	// "default"
 		return config.geoConfigs.voyagerMini;
