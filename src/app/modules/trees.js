@@ -6,7 +6,7 @@ import { Marker, Circle } from 'leaflet';
 
 import { Sesion, Datos, Layers } from '../main.js';
 import { getMoreSpecificTaxon, getTaxonLabel } from './taxons.js';
-import { popupParcela, parcelaVisible } from './plots.js';
+import { popupParcela, parcelaVisible, contenidoPopupParcela } from './plots.js';
 import { getIconoArbol } from './icons.js';
 import { getLiteral, getDate, applyPrefix, uriToLiteral, firstUppercase } from './util.js';
 import { treePopupTemplate } from '../data/htmlTemplates.js';
@@ -24,20 +24,8 @@ function ajustarColorArboles(puris) {
 	}
 }
 
+// dic-26: los popups de los círculos y los árboles se generan al abrirse (contenido como función): nada que regenerar
 function ajustarPopupsArboles(puris) {
-	for (let puri of puris) {
-		if (Sesion.parcarbPintadas[puri]) {
-			// ajusto popups de los círculos
-			const texto = popupParcela(Datos.parcelas[puri]);
-			for (let circ of Sesion.parcarbPintadas[puri])
-				circ.bindPopup(texto);
-			// ajusto popups de los árboles de la parcela
-			for (let arburi of Datos.parcelas[puri].arbs)  {
-				if (Sesion.arbPintados[arburi])
-					Sesion.arbPintados[arburi].bindPopup(popupArbol(Datos.arboles[arburi]));
-			}
-		}
-	}
 }
 
 // ÁRBOLES
@@ -63,8 +51,8 @@ function pintarArboles(puris) {
 	// pinto los 4 círculos de las parcelas: 5, 10, 15, 25m
 	const imax = config.colores[config.colcircplotind].length - 1;
 	for (let plot of parcpintar) {	
-		// obtengo texto del popup de la parcela		
-		const texto = popupParcela(plot);
+		// popup de la parcela (dic-26: se genera al abrirse)
+		const texto = contenidoPopupParcela(plot.iri);
 		// creo los 4 círculos y les incluyo un popup con el texto anterior
 		const opacint = Sesion.estado.mapType === config.mapConfig.mapType[0]? 0.5 : 0.2;
 		const opacext = Sesion.estado.mapType === config.mapConfig.mapType[0]? 0.3 : 0.1;		
@@ -95,7 +83,7 @@ function pintarArboles(puris) {
 				const ticon = getIconoArbol(arb);
 				// pinto y guardo el marcador del árbol
 				Sesion.arbPintados[arburi] = new Marker([arb.lat, arb.lng], {icon: ticon})
-					.bindPopup(popupArbol(arb))
+					.bindPopup(() => Datos.arboles[arburi]? popupArbol(Datos.arboles[arburi]) : '')
 					.addTo(Layers.arbs);
 			}
 		}

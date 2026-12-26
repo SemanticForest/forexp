@@ -243,7 +243,12 @@ async function inicializar() {
 
 			// obtengo datos de todos los taxones
 			console.time("Carga de datos de taxones");
-			getTaxonsInfo()
+			const promTaxones = getTaxonsInfo();
+			// dic-26: las provincias se piden a la vez (sólo esperan a los taxones para contar sus parcelas)
+			console.time("Carga de datos de provincias");
+			const promProvincias = getProvincesInfo(promTaxones);
+			promProvincias.catch(() => {}); // sus errores se registran más abajo, al esperarla (o al fallar los taxones)
+			promTaxones
 				.then(() => {
 					console.info("Info de taxones cargada");
 					console.timeEnd("Carga de datos de taxones");
@@ -254,9 +259,8 @@ async function inicializar() {
 					configurarModal({ static: true, vertcent: true, nofooter: true, spinner: true, 
 						spinnerMessage: getLiteral(dict.confreg)}, getLiteral(dict.starting), null, null);
 				
-					// obtengo datos de las provincias (espero a tener los datos de especies para hacerlo)
-					console.time("Carga de datos de provincias");		
-					getProvincesInfo()
+					// espero a las provincias, pedidas a la vez que los taxones
+					promProvincias
 						.then(() => {
 							console.info("Info de provincias cargada");
 							console.timeEnd("Carga de datos de provincias");
@@ -613,7 +617,9 @@ function cargarURL(inicial) {
 			try {
 				// recompongo la cadena de taxonesFiltros (con control de errores en el parse)
 				const cadtxfiltext = JSONCrush.uncrush(decodeURIComponent(cadtxfilt));
-				if (cadtxfiltext !== encodeURIComponent(JSONCrush.crush(JSON.stringify(Sesion.taxonesFiltros)))) {
+				// dic-26: comparo el texto descomprimido con el de los filtros actuales (antes se comparaba con el comprimido, y
+				// nunca coincidía)
+				if (cadtxfiltext !== JSON.stringify(Sesion.taxonesFiltros)) {
 					// recupero el objeto auxiliar
 					const aux = JSON.parse(cadtxfiltext);
 					// reconstruyo Sesion.taxonesFiltros a partir de aux

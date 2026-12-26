@@ -270,7 +270,7 @@ function pintarParcelas(puris) {
 					Sesion.parPintadas[plot.iri] = new Circle(pcentro, {...trazo, fillColor: Sesion.parPintadasMulti[plot.iri][1],
 							...bordeParcela(Sesion.parPintadasMulti[plot.iri][0], Sesion.parPintadasMulti[plot.iri][1]),
 							fillOpacity: 0.75, radius: Sesion.radioParPintadas})
-						.bindPopup(popupParcela(plot), {maxWidth: 800})
+						.bindPopup(contenidoPopupParcela(plot.iri), {maxWidth: 800})
 						//.on('dblclick ', function(e) { Mimapa.setView([plot.lat, plot.lng], config.zArbol + 2); }) // añado aquí también handler de dblclick 	
 						.addTo(Layers.parcs);				
 				}
@@ -282,7 +282,7 @@ function pintarParcelas(puris) {
 						Sesion.parPintadas[plot.iri].push(
 							new Circle(pcentro, {...trazo, fillColor: colint[ind], ...bordeParcela(colext, colint[ind]),
 									fillOpacity: 0.75, radius: Sesion.radioParPintadas, startAngle: grados*ind, endAngle: grados*(ind+1)})
-								.bindPopup(popupParcela(plot), {maxWidth: 800})
+								.bindPopup(contenidoPopupParcela(plot.iri), {maxWidth: 800})
 								//.on('dblclick ', function(e) { Mimapa.setView([plot.lat, plot.lng], config.zArbol + 2); }) // añado aquí también handler de dblclick 	
 								.addTo(Layers.parcs)
 						);
@@ -293,7 +293,7 @@ function pintarParcelas(puris) {
 				// creo círculo y lo guardo, lo añado al layer group y pongo popup
 				Sesion.parPintadas[plot.iri] = new Circle(pcentro, {...trazo, fillColor: colint, ...bordeParcela(colext, colint),
 						fillOpacity: rellenoParcela(colint), radius: Sesion.radioParPintadas})
-					.bindPopup(popupParcela(plot), {maxWidth: 800})
+					.bindPopup(contenidoPopupParcela(plot.iri), {maxWidth: 800})
 					//.on('dblclick ', function(e) { Mimapa.setView([plot.lat, plot.lng], config.zArbol + 2); }) // añado aquí también handler de dblclick 	
 					.addTo(Layers.parcs);
 				// no es multi
@@ -305,30 +305,22 @@ function pintarParcelas(puris) {
 			numparcelas++;
 		}
 	}
-	// nombres de los municipios de las parcelas para sus popups (dic-26): cuando lleguen, marco los popups para regenerarlos
+	// nombres de los municipios de las parcelas para sus popups (dic-26): los pido ya, y el popup los toma al abrirse
 	const sinNombre = puris.filter(puri => Datos.parcelas[puri] && Datos.parcelas[puri].muni && !nombreMunicipio(Datos.parcelas[puri].muni));
 	if (sinNombre.length > 0)
-		asegurarNombresMunis([...new Set(sinNombre.map(puri => Datos.parcelas[puri].prov))]).then(() => ajustarPopupsParcelas(sinNombre));
+		asegurarNombresMunis([...new Set(sinNombre.map(puri => Datos.parcelas[puri].prov))]);
 	return numparcelas;
 }
 
 
-// cambio estrategia de reajuste de popups: como regenerarlos todos puede ser lento,
-// simplemente marco las parcelas con un regenerado de popup pendiente
-// como capturo el evento de popupopen en map.js, hago ahí el regenerado
+// dic-26: el contenido del popup de una parcela es una función, que Leaflet llama cada vez que se abre (como en las
+// teselas y los municipios): no se genera el HTML de cada parcela (y de cada sector) al pintarla, y nunca queda desfasado
+// (otro taxón, idioma, nombre científico o el nombre del municipio, que llega después), sin tener que regenerarlo
+function contenidoPopupParcela(puri) {
+	return () => Datos.parcelas[puri]? popupParcela(Datos.parcelas[puri]) : '';
+}
+// ya no hace falta regenerar nada (se mantiene por quienes la llaman)
 function ajustarPopupsParcelas(puris) {
-	for (let puri of puris) {
-		if (Sesion.parPintadas[puri]) {
-			Sesion.parPopupsRegenerar[puri] = true; // sólo marco las parcelas que requieren regenerar el popup		
-			/* TODO previo
-			if (Array.isArray(Sesion.parPintadas[puri])) {
-				for (let sc of Sesion.parPintadas[puri])
-					sc.bindPopup(popupParcela(Datos.parcelas[puri], {maxWidth: 800}));
-			}
-			else 
-				Sesion.parPintadas[puri].bindPopup(popupParcela(Datos.parcelas[puri], {maxWidth: 800}));*/
-		}
-	}
 }
 
 
@@ -444,4 +436,4 @@ function quitarParcelas() {
 	Sesion.parPopupsRegenerar = {};
 }
 
-export { claveTrazoParcelas, estiloParcelas, pintarParcelas, ajustarColorParcelas, ajustarPopupsParcelas, popupParcela, quitarParcelas, parcelaVisible, inventariosSeguimiento, grupoClaseActivo };
+export { contenidoPopupParcela, claveTrazoParcelas, estiloParcelas, pintarParcelas, ajustarColorParcelas, ajustarPopupsParcelas, popupParcela, quitarParcelas, parcelaVisible, inventariosSeguimiento, grupoClaseActivo };

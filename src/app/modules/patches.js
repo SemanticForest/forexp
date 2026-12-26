@@ -559,8 +559,10 @@ function pintarTeselas(turis) {
 	// pongo popups a pturis
 	ajustarPopupsTeselas(pturis, true);
 	
-	// mando la capa de teselas al fondo
-	Layers.tess.bringToBack();
+	// mando al fondo las teselas nuevas, por debajo de parcelas y árboles (dic-26: sólo las nuevas; las ya pintadas
+	// siguen al fondo, y llevar al fondo toda la capa en cada lote recorría todas las teselas pintadas)
+	for (const turi of pturis)
+		Sesion.tesPintadas[turi]?.bringToBack?.();
 	
 	// devuelvo las teselas pintadas
 	return pturis.length;

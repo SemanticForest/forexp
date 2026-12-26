@@ -61,50 +61,8 @@ function inicializarMapa() {
 		} ).addTo(Mimapa);
 	}
 	
-	// REGENERACIÓN DE POPUPS DE TESELAS Y PARCELAS
-	Mimapa.on("popupopen", function(e) {
-		// cojo el DOM element del popup
-		//const popel = e.popup.getElement();
-		// si hay un popup con clase ".popup", procesamos
-		const divpopel = e.popup.getElement().querySelector(".popup");
-		if (divpopel) {
-			// cojo la latlng 
-			const latlng = e.popup.getLatLng();
-			// extraigo la iri
-			const iri = divpopel.getAttribute("iri");
-			// si es una parcela y hay que regenerarla
-			if (divpopel.classList.contains("plot") && Sesion.parPopupsRegenerar[iri]) {
-				// elimino de los pendientes
-				delete Sesion.parPopupsRegenerar[iri]; 
-				// cierro este popup
-				Mimapa.closePopup();
-				// regenero y abro
-				const popup = popupParcela(Datos.parcelas[iri]); // obtengo el popup
-				if (Array.isArray(Sesion.parPintadas[iri])) {
-					for (let sc of Sesion.parPintadas[iri])
-						sc.bindPopup(popup, {maxWidth: 800});
-					Sesion.parPintadas[iri][0].openPopup(latlng);
-				}
-				else {
-					Sesion.parPintadas[iri].bindPopup(popup, {maxWidth: 800});
-					Sesion.parPintadas[iri].openPopup(latlng);
-				}		
-			} // si es una tesela y hay que regenerarla...
-			else if (divpopel.classList.contains("patch") && Sesion.tesPopupsRegenerar[iri]) {
-				// elimino de los pendientes
-				delete Sesion.tesPopupsRegenerar[iri]; 
-				// cierro este popup
-				Mimapa.closePopup();
-				// regenero y abro
-				const popup = popupTesela(Datos.teselas[iri]); // obtengo el popup
-				Sesion.tesPintadas[iri].bindPopup(popup).on({
-					popupopen: e => realceTesela(e.target, iri, true),
-					popupclose: e => realceTesela(e.target, iri, false)
-				});
-				Sesion.tesPintadas[iri].openPopup(latlng);
-			}
-		}
-	});
+	// dic-26: ya no se regeneran popups al abrirlos: los de teselas, parcelas, árboles y municipios son funciones que
+	// generan su contenido cada vez que se abren
 }
 
 

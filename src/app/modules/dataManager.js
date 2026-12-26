@@ -383,7 +383,8 @@ async function cargarTaxones() {
  
 
 // obtengo los datos de provincias
-async function getProvincesInfo() {
+// dic-26: promTaxones = la carga de los taxones, que sólo hace falta en el paso 4; así lo demás va en paralelo con ella
+async function getProvincesInfo(promTaxones) {
 	// miro si están las provincias en la caché
 	const provurl = config.craftsConfig.api + "/object?id=misprovs";
 	await Crafts.getCacheData(provurl).then(data => {
@@ -513,7 +514,8 @@ async function getProvincesInfo() {
 		// espero a que terminen todas las promesas
 		await Promise.all(promesas);
 
-		// 4) número de parcelas por provincia base y taxón en cada inventario
+		// 4) número de parcelas por provincia base y taxón en cada inventario (con los taxones ya cargados)
+		await promTaxones;
 		const txuris = Object.keys(Datos.taxones);
 		for (let ifn of config.ifnVersions) {
 			for (let pruri of prbase) {
@@ -942,11 +944,15 @@ async function processPatches(idtimeout, objcells, dpcpromises, sesion) {
 		sesion.progreso(true, sesion);
 	}
 
-	// espero a que terminen las promesas pendientes
-	await Promise.all(promesas);
+	// espero a que terminen las promesas pendientes (dic-26: todas, aunque falle alguna, para guardar en la caché las
+	// teselas que sí llegaron; el primer error se lanza después)
+	const resultados = await Promise.allSettled(promesas);
 
 	// guardo en la caché objtescachear
 	cacheandoAdhoc('misteselas', objtescachear);
+	const fallo = resultados.find(r => r.status === 'rejected');
+	if (fallo)
+		throw fallo.reason;
 
 	// aseguro pintar todas las teselas (por si venció algún timeout)
 	if (sesion.infoTeselas.pintar && idtimeout == sesion.idTimeoutActualizar) {
