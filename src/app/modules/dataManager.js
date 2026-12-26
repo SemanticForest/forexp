@@ -700,7 +700,7 @@ async function discoverPatchesInCell(objcell, sesion) {
 
 						// hago la llamada a CRAFTS	y espero resultados (cacheable)
 						const datos = await Crafts.getData(config.craftsConfig.queryPatchesinbox, qobj,
-							false, sesion.infoTeselas);
+							false, sesion.infoTeselas, objcell.signal);
 
 						// proceso los resultados (válido incluso con 0 resultados)
 						for (let row of datos.results.bindings) {
@@ -770,6 +770,8 @@ function teselaParaCache(tesela) {
 	return resto;
 }
 async function processPatches(idtimeout, objcells, dpcpromises, sesion) {
+	// señal de la actualización del mapa (dic-26), para cancelar sus peticiones si queda obsoleta
+	const signal = objcells.length? objcells[0].signal : undefined;
 	// espero a que terminen las promesas de discoverPatchesInCell
 	await Promise.all(dpcpromises);
 
@@ -842,7 +844,7 @@ async function processPatches(idtimeout, objcells, dpcpromises, sesion) {
 						const objr = objrs[i + j*MAX_HILOS];
 						// hago la llamada a CRAFTS	y espero resultados (no cacheable)
 						const datos = await Crafts.getData(config.craftsConfig.resourcesTemplate, objr,
-							true, sesion.infoTeselas);
+							true, sesion.infoTeselas, signal);
 						// y actualizo tesela a tesela
 						for (let dato of lista(datos)) {
 							const tesela = Datos.teselas[dato.iri];
@@ -1129,7 +1131,7 @@ async function discoverPlotsInCell(objcell, sesion) {
 
 					// hago la llamada a CRAFTS	y espero resultados (cacheable)
 					const datos = await Crafts.getData(config.craftsConfig.queryPlotsinbox, qobj,
-						false, sesion.infoParcelas);
+						false, sesion.infoParcelas, objcell.signal);
 
 					// proceso los resultados (válido incluso con 0 resultados)
 					for (let row of datos.results.bindings)
@@ -1167,7 +1169,7 @@ async function discoverPlotsInCell(objcell, sesion) {
 	if (!sesion.infoParcelas.modoArbol) // resuelvo la promesa en modo parcela
 		return Promise.resolve();
 	else // en modo árbol hay que recuperarlos
-		await processTrees(objcell.idtimeout, Datos.celdasParcelas[objcell.et], objcell.ifn, sesion);
+		await processTrees(objcell.idtimeout, Datos.celdasParcelas[objcell.et], objcell.ifn, sesion, objcell.signal);
 }
 
 // número de un valor que puede faltar (undefined si falta o no es un número)
@@ -1203,7 +1205,7 @@ function filaArbol(row) {
 	return tree;
 }
 
-async function processTrees(idtimeout, allpuris, ifn, sesion) {	
+async function processTrees(idtimeout, allpuris, ifn, sesion, signal) {	
 	////////////////////////////
 	// EXTRACCIÓN ÁRBOLES
 	
@@ -1276,7 +1278,7 @@ async function processTrees(idtimeout, allpuris, ifn, sesion) {
 								objr[ifnev] = true;
 								// hago la llamada a CRAFTS	y espero resultados (cacheable)
 								const datos = await Crafts.getData(config.craftsConfig.queryTreesinplots, objr,
-									false, sesion.infoParcelas);							
+									false, sesion.infoParcelas, signal);							
 								// inicializo el array de árboles por parcela (ya que ha habido respuesta buena)
 								for (let puri of objr.plots) {
 									// si no existiera, inicializo la parcela

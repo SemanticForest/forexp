@@ -95,7 +95,18 @@ async function leerError(response) {
 	}
 }
 
+// dic-26: error de una petición cancelada (la actualización del mapa que la pidió quedó obsoleta)
+function errorCancelado() {
+	return new DOMException('Petición cancelada', 'AbortError');
+}
+// margen antes de cancelar de verdad una petición que ya nadie espera: la actualización siguiente suele pedir las mismas
+// URLs (la mayoría de las celdas siguen en la vista) y se suma a ella en vez de repetirla
+const GRACIA_CANCELAR = 1500;
+
 function CraftsAPI(craftsConfig) {
+	// dic-26: peticiones en vuelo por URL ({ promesa, control, interesados, temporizador }): dos peticiones iguales a la vez
+	// comparten la misma descarga, y sólo se cancela cuando ya no la espera nadie
+	const enVuelo = new Map();
 	
 	//const CACHE_VERSION = 1;
 	const CACHE_NAME = 'forexp-cache-' + config.versionCode;
@@ -246,16 +257,97 @@ function CraftsAPI(craftsConfig) {
 			return Promise.reject("No está en la caché");
 	}
 	
+	// lanzo la petición de url a la red (compartida por todos los que la esperen)
+	function lanzarPeticion(url, nocachear) {
+		const control = new AbortController();
+		const ev = { control, interesados: 0, temporizador: null };
+		ev.promesa = (async () => {
+			const response = await fetch(url, { method: 'GET', headers: options.headers, signal: control.signal });
+			if (response.ok) { // if HTTP-status is 200-299
+				// si hay caché, guardo la respuesta
+				if (!nocachear && datacache)
+					datacache.put(url, response.clone()).catch(err => console.warn('No se pudo guardar en la caché: ' + url, err));
+				return await response.json();
+			}
+			// logging del error: leo la respuesta del error
+			const resperr = await leerError(response);
+			throw {
+				message: 'CRAFTS error: ' + resperr.message,
+				error: {
+					url: url,
+					status: response.status,
+					statusText: response.statusText
+				}
+			};
+		})();
+		// al terminar (bien, mal o cancelada) deja de estar en vuelo
+		ev.promesa.finally(() => {
+			if (enVuelo.get(url) === ev)
+				enVuelo.delete(url);
+		}).catch(() => {});
+		enVuelo.set(url, ev);
+		return ev;
+	}
+	// dejo de esperar una petición: si ya no la espera nadie, la cancelo pasado GRACIA_CANCELAR (si no se suma otro antes)
+	function soltarPeticion(url, ev) {
+		ev.interesados--;
+		if (ev.interesados <= 0 && !ev.temporizador) {
+			ev.temporizador = setTimeout(() => {
+				ev.temporizador = null;
+				if (ev.interesados <= 0) {
+					if (enVuelo.get(url) === ev)
+						enVuelo.delete(url);
+					ev.control.abort();
+				}
+			}, GRACIA_CANCELAR);
+		}
+	}
+	// espero una petición en vuelo; con signal, la dejo de esperar (AbortError) en cuanto se cancele
+	function esperarPeticion(url, ev, signal) {
+		ev.interesados++;
+		if (ev.temporizador) {
+			clearTimeout(ev.temporizador);
+			ev.temporizador = null;
+		}
+		return new Promise((resolve, reject) => {
+			let hecho = false;
+			const alCancelar = () => {
+				if (hecho) return;
+				hecho = true;
+				soltarPeticion(url, ev);
+				reject(errorCancelado());
+			};
+			if (signal)
+				signal.addEventListener('abort', alCancelar, { once: true });
+			ev.promesa.then(datos => {
+				if (hecho) return;
+				hecho = true;
+				ev.interesados--;
+				if (signal) signal.removeEventListener('abort', alCancelar);
+				resolve(datos);
+			}, err => {
+				if (hecho) return;
+				hecho = true;
+				ev.interesados--;
+				if (signal) signal.removeEventListener('abort', alCancelar);
+				reject(err);
+			});
+		});
+	}
+
 	// petición tipo GET de CRAFTS
-	this.getData = async function(template, objpars, nocachear, cachinfo) {
-		// ajusto método y body
-		options.method = 'GET';
-		delete options.body;
+	// dic-26: signal (opcional) es la de la actualización del mapa que la pide: al cancelarse, la promesa se rechaza con
+	// un AbortError (la descarga sigue si otra actualización la espera)
+	this.getData = async function(template, objpars, nocachear, cachinfo, signal) {
 		// preparo la url de la petición
 		const url = craftsConfig.api + Mustache.render(template, objpars);
+		if (signal && signal.aborted)
+			throw errorCancelado();
 		
+		// si ya está en vuelo, me sumo (no está en la caché)
+		let ev = enVuelo.get(url);
 		// si hay caché, intento recuperarlo
-		if (!nocachear) {
+		if (!ev && !nocachear) {
 			// inicializo la caché si hiciera falta
 			if (!datacache)
 				await this.initCache();		
@@ -269,40 +361,22 @@ function CraftsAPI(craftsConfig) {
 				return Promise.resolve(datos);
 				//return Promise.resolve(datos.data);			
 			}
+			if (signal && signal.aborted)
+				throw errorCancelado();
+			// pudo salir mientras miraba en la caché
+			ev = enVuelo.get(url);
 		}
 		
-		// voy a la red
-		console.debug("red: " + url);		
-		if (cachinfo)
-			cachinfo.urlsRed.push(1);
-		// hago la petición
-		const response = await fetch(url, options);
-		if (response.ok) { // if HTTP-status is 200-299
-			// petición exitosa
-			// si hay caché, guardo la respuesta
-			if (!nocachear) 
-				datacache.put(url, response.clone());			
-			// recupero los datos
-			const datos = await response.json();
-			// guardo en la caché con el timestamp para limpiar la caché
-			//const cachedresp = { data: datos, timestamp: Date.now() };			
-			//datacache.put(url, new Response(JSON.stringify(cachedresp)));			
-			// devuelvo los datos
-			return Promise.resolve(datos);
-		} else  { // logging del error
-			// leo la respuesta del error
-			const resperr = await leerError(response);
-			const eobj = {
-				message: 'CRAFTS error: ' + resperr.message,
-				error: {
-					url: url,
-					status: response.status,
-					statusText: response.statusText			
-				}
-			};
-			// rechazo la promesa
-			return Promise.reject(eobj);
+		// voy a la red (o me sumo a la petición en vuelo)
+		if (!ev) {
+			console.debug("red: " + url);
+			if (cachinfo)
+				cachinfo.urlsRed.push(1);
+			ev = lanzarPeticion(url, nocachear);
 		}
+		else
+			console.debug("en vuelo: " + url);
+		return esperarPeticion(url, ev, signal);
 	}
 }
 

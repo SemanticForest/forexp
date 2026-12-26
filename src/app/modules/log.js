@@ -24,6 +24,9 @@ function mensaje(error) {
 }
 
 function logError(contexto, error, fatal = false) {
+	// dic-26: una petición cancelada (actualización del mapa obsoleta) no es un error
+	if (error && error.name === 'AbortError')
+		return;
 	const desc = (contexto + ': ' + mensaje(error)).replace(/\s+/g, ' ').slice(0, 150);
 	console.error(desc, error);
 	if (enviados.has(desc) || enviados.size >= MAX)

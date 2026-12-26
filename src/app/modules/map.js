@@ -161,13 +161,26 @@ function getMapLayer(zoom) {
 // BUCLE DE CONTROL DEL MAPA
 function mapaMovido() {
 	if (!Sesion.errordataprov) {
-		if (Sesion.actualizandoMapa) {
-			Sesion.mapaMovido = true; // pendiente de actualizar el mapa...
-			console.log("Mapa movido: actualización de mapa pendiente...");
-		}
-		else // llamo a actualizar el mapa
-			actualizarMapa();
+		// dic-26: si hay una actualización en curso, la cancelo y empiezo ya la de la vista nueva (antes se esperaba a que
+		// terminase la de una vista que ya no se veía); las peticiones que la nueva siga necesitando no se cancelan, sino
+		// que las comparte (queryInterface.js)
+		if (Sesion.actualizandoMapa)
+			cancelarActualizacion();
+		actualizarMapa();
 	}
+}
+// cancelo la actualización en curso (sin el evento de fin a GA, que no terminó)
+function cancelarActualizacion() {
+	if (Sesion.controlActualizar)
+		Sesion.controlActualizar.abort();
+	if (Sesion.idTimeoutActualizar != null) {
+		clearTimeout(Sesion.idTimeoutActualizar);
+		console.timeEnd("Actualización I" + Sesion.idTimeoutActualizar);
+		console.info("I" + Sesion.idTimeoutActualizar + " - Actualización cancelada: el mapa se movió");
+		console.groupEnd();
+		Sesion.idTimeoutActualizar = null;
+	}
+	Sesion.actualizandoMapa = false;
 }
 async function actualizarMapa() {
 	// si no estoy en modo mapa no continúo con la actualización
@@ -236,6 +249,7 @@ async function actualizarMapa() {
 	// inicialización primordial
 	inicioActualizarMapa();
 	const idtimeout = Sesion.idTimeoutActualizar;
+	const signal = Sesion.controlActualizar.signal; // dic-26: para cancelar sus peticiones si queda obsoleta
 	
 	// actualizo info celdas para GA
 	setEventData('num_cells', Sesion.infoParcelas.celdas);
@@ -295,7 +309,8 @@ async function actualizarMapa() {
 					cellY: y,
 					et: 'z' + zoomCelda + '_x' + x + '_y' + y + '_' + mapaActivo,
 					mapa: mapaActivo,
-					idtimeout: idtimeout // para actualizar Sesion.infoTeselas sólo si toca
+					idtimeout: idtimeout, // para actualizar Sesion.infoTeselas sólo si toca
+					signal: signal
 				};
 				// guardo objcelda
 				objceldas.push(objcelda);
@@ -472,7 +487,8 @@ async function actualizarMapa() {
 					et: 'z' + zoomCelda + '_x' + x + '_y' + y + '_' + Sesion.infoParcelas.ifn,
 					ifn: Sesion.infoParcelas.ifn,
 					modoArbol: Sesion.infoParcelas.modoArbol,
-					idtimeout: idtimeout // para actualizar Sesion.infoTeselas sólo si toca
+					idtimeout: idtimeout, // para actualizar Sesion.infoTeselas sólo si toca
+					signal: signal
 				};
 				// guardo objcelda => ya no hace falta
 				//objceldas.push(objcelda);
@@ -553,6 +569,8 @@ function inicioActualizarMapa() {
 	finActualizarMapa();
 	// pongo bloqueo a actualizaciones
 	Sesion.actualizandoMapa = true;
+	// dic-26: control para cancelar las peticiones de esta actualización si queda obsoleta
+	Sesion.controlActualizar = new AbortController();
 	
 	// pinto la barra de progreso
 	pintarBarraProgreso(true, Sesion);
@@ -598,6 +616,8 @@ function inicioActualizarMapa() {
 		}			
 		console.groupEnd();
 		
+		// dic-26: dejo de esperar sus peticiones (la actualización siguiente se suma a las que siga necesitando)
+		Sesion.controlActualizar.abort();
 		Sesion.actualizandoMapa = false;
 		Sesion.idTimeoutActualizar = null;
 		// actualizo timeout
