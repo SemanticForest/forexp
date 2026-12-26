@@ -273,7 +273,7 @@ function renderDashboard(noTimedEvent) {
 		if (ifnsobj[ifnev].pinfo.plotexs) {
 			row = {};
 			row.head = getLiteral(dict.plotexs);
-			row.value = '<button iri="' + ifnsobj[ifnev].pinfo.plotexs + '" class="plot btn btn-primary" type="button">'
+			row.value = '<button iri="' + ifnsobj[ifnev].pinfo.plotexs + '" class="plot btn btn-sm btn-outline-success" type="button"><span class="bi bi-clipboard-data me-1" style="pointer-events: none;"></span>'
 				+ getLiteral(dict.viewstockplot) + '</button>';
 			ifnhead.rows.push(row);
 		}
@@ -282,7 +282,7 @@ function renderDashboard(noTimedEvent) {
 		if (ifnsobj[ifnev].pinfo.plotcomp) {
 			row = {};
 			row.head = getLiteral(dict.plotcomp);
-			row.value = '<button iri="' + ifnsobj[ifnev].pinfo.plotcomp + '" class="plot btn btn-primary" type="button">'
+			row.value = '<button iri="' + ifnsobj[ifnev].pinfo.plotcomp + '" class="plot btn btn-sm btn-outline-success" type="button"><span class="bi bi-clipboard-data me-1" style="pointer-events: none;"></span>'
 				+ getLiteral(dict.viewcompplot) + '</button>';
 			ifnhead.rows.push(row);
 		}	
@@ -296,7 +296,7 @@ function renderDashboard(noTimedEvent) {
 			for (const o of (Array.isArray(oiri)? oiri : [oiri])) {
 				row = {};
 				row.head = getLiteral(dict["plot" + otro]);
-				row.value = '<button iri="' + o + '" class="plot btn btn-primary" type="button">'
+				row.value = '<button iri="' + o + '" class="plot btn btn-sm btn-outline-success" type="button"><span class="bi bi-clipboard-data me-1" style="pointer-events: none;"></span>'
 					+ getLiteral(dict["viewplot" + otro]) + '</button>';
 				ifnhead.rows.push(row);
 			}
@@ -1078,7 +1078,7 @@ function renderDashboard(noTimedEvent) {
 				le.setAttribute("role", "button");
 				const les = DomUtil.create('span', 'bi bi-layers-fill', le);
 				if (tipoMini === config.mapConfig.mapType[1]) { // satélite
-					le.setAttribute("style", "background-color: #6c757d;");
+					le.setAttribute("style", "background-color: var(--fx-activo);");
 					les.setAttribute("style", "color: white;");
 				}
 			
@@ -1097,7 +1097,7 @@ function renderDashboard(noTimedEvent) {
 						 new TileLayer(newgc.url, newgc.options).addTo(Minimapa);
 					// actualizo aspecto botón
 					if (tipoMini === config.mapConfig.mapType[1]) {
-						document.querySelector(".esri").style.backgroundColor = "#6c757d";
+						document.querySelector(".esri").style.backgroundColor = "var(--fx-activo)";
 						document.querySelector(".esri span").style.color = "white";
 					}
 					else {					

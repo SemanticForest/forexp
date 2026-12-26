@@ -1105,9 +1105,11 @@ function correspondenciaTaxonMulti(turis, ifnobj) {
 function getTaxonLabel(turi, nomci, incluiri) {
 	let txlab = uriToLiteral(turi);
 	if (Datos.taxones[turi]) {
-		txlab = firstUppercase(getLiteral(Datos.taxones[turi].vulgarName, txlab));
+		// dic-26: sin nombre vulgar, el científico (no el final de la IRI, p. ej. «Species73», un grupo del IFN2)
+		const ncie = getLiteral(Datos.taxones[turi].scientificName, txlab);
+		txlab = firstUppercase(getLiteral(Datos.taxones[turi].vulgarName, ncie));
 		if (nomci) {
-			txlab = firstUppercase(getLiteral(Datos.taxones[turi].scientificName, txlab));
+			txlab = firstUppercase(ncie);
 			if (incluiri)
 				txlab =  '<i>' + txlab + '</i>';
 		}

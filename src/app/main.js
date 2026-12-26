@@ -24,6 +24,7 @@ import 'bootstrap/dist/css/bootstrap.min.css';
 import 'bootstrap-icons/font/bootstrap-icons.css';
 import 'nouislider/dist/nouislider.css';
 import 'shepherd.js/dist/css/shepherd.css';
+import './css/tema.css';
 import "./css/forexp.css";
 
 import { LayerGroup } from 'leaflet';
@@ -34,7 +35,7 @@ import { inicializarMapa, Mimapa } from './modules/map.js';
 import { string2loc, loc2string, getLiteral, expandPrefix, applyPrefix, uriToLiteral, configurarModal, guardarColoresTaxonesSesion, leerColoresTaxonesSesion } from './modules/util.js';
 import { CraftsAPI, TextEngine } from './modules/queryInterface.js';
 import { getUsesInfo, getCodesInfo, getTaxonsInfo, getProvincesInfo } from './modules/dataManager.js';
-import { cargarPanel, cargarBotonesMapa, actualizarIdiomaPanel } from './modules/mapControls.js';
+import { cargarPanel, cargarBotonesMapa, actualizarIdiomaPanel, reajustarPaneles } from './modules/mapControls.js';
 import { mapaMovido, finActualizarMapa, actualizarMapaBase } from './modules/map.js';
 import { inicializarProvincias, cargarProvincias, ajustarColorProvincias, ajustarPopupsProvincias } from './modules/provinces.js';
 import { inicializarMunis, ajustarMunis } from './modules/municipalities.js';
@@ -733,6 +734,8 @@ function vistaMapa(esmapa) {
 		document.getElementById("mipagina").innerHTML = ''; 
 		document.getElementById("mipagina").classList.add("d-none");
 		document.getElementById("mimapa").classList.remove("d-none");
+		// dic-26: los paneles abiertos, con la altura que les toca ahora que se ve el mapa
+		reajustarPaneles();
 	}
 	else {
 		// actualizo viewport (puede ampliarse)

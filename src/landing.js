@@ -2,6 +2,7 @@ import config from './app/data/config.json';
 
 import 'bootstrap/dist/css/bootstrap.min.css';
 import 'bootstrap-icons/font/bootstrap-icons.css';
+import './app/css/tema.css';
 import "./app/css/landforexp.css";
 
 import bootstrap from "bootstrap/dist/js/bootstrap.bundle.min.js";

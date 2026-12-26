@@ -180,10 +180,7 @@ estén por debajo del card de .mitarjeta*/
   color: var(--bs-primary);
 }
 
-/* pongo el color azul de bootstrap al track de nouislider */
-.noUi-connect {
-	background: #0d6efd;
-}
+/* el color del track de nouislider está en tema.css (dic-26) */
 /* pongo los handlers del slider dentro: https://refreshless.com/nouislider/examples/ */
 .uislider {
     padding: 0 16px;

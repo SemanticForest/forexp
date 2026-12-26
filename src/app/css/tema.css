@@ -1,0 +1,67 @@
+/* dic-26: colores de realce de Forest Explorer (la aplicación y la landing). El verde de Bootstrap «success» (#198754)
+   sustituye al azul primario (#0d6efd) en botones, casillas, enlaces, foco, barras de progreso, el deslizador y el tour.
+   Criterio de los botones:
+   - acción principal de un diálogo o una página (aplicar, descargar, aceptar, ver informe): relleno verde
+     (btn-primary o btn-success, que con esto son iguales);
+   - acciones secundarias que llevan a otro sitio o abren algo (ver el dashboard de una parcela, analizar, cambiar el
+     análisis): contorno verde (btn-outline-success);
+   - acciones neutras (cancelar, cerrar, volver, más tarde, restablecer): contorno gris (btn-outline-secondary);
+   - interruptores (btn-check: inventarios, formatos, nombres científicos, gráfico o tabla): contorno gris y, marcados,
+     relleno verde; los botones del mapa, al estar activos, también en verde (--fx-activo). */
+:root, [data-bs-theme=light] {
+	--fx-activo: #198754;
+	--bs-primary: #198754;
+	--bs-primary-rgb: 25, 135, 84;
+	--bs-primary-text-emphasis: #0a3622;
+	--bs-primary-bg-subtle: #d1e7dd;
+	--bs-primary-border-subtle: #a3cfbb;
+	--bs-link-color: #146c43;
+	--bs-link-color-rgb: 20, 108, 67;
+	--bs-link-hover-color: #0f5132;
+	--bs-link-hover-color-rgb: 15, 81, 50;
+	--bs-focus-ring-color: rgba(25, 135, 84, 0.25);
+}
+.btn-primary {
+	--bs-btn-bg: #198754; --bs-btn-border-color: #198754;
+	--bs-btn-hover-bg: #157347; --bs-btn-hover-border-color: #146c43;
+	--bs-btn-focus-shadow-rgb: 60, 153, 110;
+	--bs-btn-active-bg: #146c43; --bs-btn-active-border-color: #13653f;
+	--bs-btn-disabled-bg: #198754; --bs-btn-disabled-border-color: #198754;
+}
+.btn-outline-primary {
+	--bs-btn-color: #198754; --bs-btn-border-color: #198754;
+	--bs-btn-hover-bg: #198754; --bs-btn-hover-border-color: #198754;
+	--bs-btn-focus-shadow-rgb: 25, 135, 84;
+	--bs-btn-active-bg: #198754; --bs-btn-active-border-color: #198754;
+	--bs-btn-disabled-color: #198754; --bs-btn-disabled-border-color: #198754;
+}
+/* interruptores marcados: relleno verde */
+.btn-check:checked + .btn-outline-secondary, .btn-check:active + .btn-outline-secondary,
+.btn-check:checked + .btn-outline-primary, .btn-check:active + .btn-outline-primary {
+	color: #fff; background-color: #198754; border-color: #198754;
+}
+.btn-check:checked + .btn-outline-secondary:focus-visible, .btn-check:checked + .btn-outline-primary:focus-visible {
+	box-shadow: 0 0 0 0.25rem rgba(25, 135, 84, 0.5);
+}
+.form-check-input:checked, .form-check-input[type=checkbox]:indeterminate { background-color: #198754; border-color: #198754; }
+.form-check-input:focus, .form-control:focus, .form-select:focus {
+	border-color: #8cc3a9; box-shadow: 0 0 0 0.25rem rgba(25, 135, 84, 0.25);
+}
+.form-switch .form-check-input:focus:not(:checked) {
+	--bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%238cc3a9'/%3e%3c/svg%3e");
+}
+.form-range::-webkit-slider-thumb { background-color: #198754; }
+.form-range::-webkit-slider-thumb:active { background-color: #a3cfbb; }
+.form-range::-moz-range-thumb { background-color: #198754; }
+.form-range::-moz-range-thumb:active { background-color: #a3cfbb; }
+.form-range:focus::-webkit-slider-thumb, .form-range:focus::-moz-range-thumb { box-shadow: 0 0 0 1px #fff, 0 0 0 0.25rem rgba(25, 135, 84, 0.25); }
+.nav-pills { --bs-nav-pills-link-active-bg: #198754; }
+.dropdown-menu { --bs-dropdown-link-active-bg: #198754; }
+.list-group { --bs-list-group-active-bg: #198754; --bs-list-group-active-border-color: #198754; }
+.pagination { --bs-pagination-active-bg: #198754; --bs-pagination-active-border-color: #198754; --bs-pagination-focus-box-shadow: 0 0 0 0.25rem rgba(25, 135, 84, 0.25); }
+.progress, .progress-stacked { --bs-progress-bar-bg: #198754; }
+.accordion { --bs-accordion-btn-focus-box-shadow: 0 0 0 0.25rem rgba(25, 135, 84, 0.25); --bs-accordion-active-color: #0a3622; --bs-accordion-active-bg: #d1e7dd; }
+/* deslizador (nouislider) y tour (shepherd) */
+.noUi-connect { background: #198754; }
+.shepherd-button:not(.shepherd-button-secondary) { background: #198754; }
+.shepherd-button:not(.shepherd-button-secondary):not(:disabled):hover { background: #157347; }

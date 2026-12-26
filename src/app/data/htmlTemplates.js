@@ -118,7 +118,7 @@ function updateHTMLtemplates() {
 	</div> \
 	<div id="filtros_taxon" class="mt-1 d-none"></div> \
 	<div id="mibarradiv" class="progress mt-1 d-none" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"> \
-        <div id="mibarra" class="progress-bar progress-bar-striped progress-bar-animated bg-secondary" style="width: 0%" >0%</div> \
+        <div id="mibarra" class="progress-bar progress-bar-striped progress-bar-animated bg-success" style="width: 0%" >0%</div> \
         <div id="mibarra_loading" class="text-center text-dark" style="width: 100%">'+getLiteral(dict.loadingdata)+'</div> \
     </div> \
 </div>';
@@ -294,7 +294,7 @@ function updateHTMLtemplates() {
 		<div id="vwob" class="uislider mt-1"></div> \
 	</div>';*/
 	footerFilterPlot = 
-	'<button id="resetFilter" type="button" class="btn btn-secondary" \
+	'<button id="resetFilter" type="button" class="btn btn-outline-secondary" \
 			data-bs-dismiss="modal">'+getLiteral(dict.resetfilter)+'</button> \
 		<button id="applyFilter" type="button" class="ms-auto btn btn-primary" \
 			data-bs-dismiss="modal" aria-label="Apply filter">'+getLiteral(dict.applyfilter)+'</button>';
@@ -504,7 +504,7 @@ function updateHTMLtemplates() {
 			<br> \
 		{{/notreedata}} \
 		<div style="display: flex; justify-content: center;"> \
-			<button iri="{{{piri}}}" {{#ifn2}}ifn2="true"{{/ifn2}} {{#ifn3}}ifn3="true"{{/ifn3}} class="plot btn btn-primary" type="button">'+getLiteral(dict.showdashboard)+'</button> \
+			<button iri="{{{piri}}}" {{#ifn2}}ifn2="true"{{/ifn2}} {{#ifn3}}ifn3="true"{{/ifn3}} class="plot btn btn-sm btn-outline-success" type="button"><span class="bi bi-clipboard-data me-1" style="pointer-events: none;"></span>'+getLiteral(dict.showdashboard)+'</button> \
 		</div> \
 	</div>';
 // <br><i>'+getLiteral(dict.clickzoomin)+'</i> \
@@ -839,11 +839,11 @@ function updateHTMLtemplates() {
 			<div>'+getLiteral(dict.downloadIFN)+'</div> \
 			<div class="btn-group" role="group" aria-label="Download IFN"> \
 				<input class="btn-check check-ifn" type="checkbox" value="" id="checkIFN2"> \
-				<label class="btn btn-outline-primary" for="checkIFN2">'+getLiteral(dict.IFN2)+'</label> \
+				<label class="btn btn-outline-secondary" for="checkIFN2">'+getLiteral(dict.IFN2)+'</label> \
 				<input class="btn-check check-ifn" type="checkbox" value="" id="checkIFN3"> \
-				<label class="btn btn-outline-primary" for="checkIFN3">'+getLiteral(dict.IFN3)+'</label> \
+				<label class="btn btn-outline-secondary" for="checkIFN3">'+getLiteral(dict.IFN3)+'</label> \
 				<input class="btn-check check-ifn" type="checkbox" value="" id="checkIFN4"> \
-				<label class="btn btn-outline-primary" for="checkIFN4">'+getLiteral(dict.IFN4)+'</label> \
+				<label class="btn btn-outline-secondary" for="checkIFN4">'+getLiteral(dict.IFN4)+'</label> \
 			</div> \
 			<br><div id="downloadNoIFN"><strong>'+getLiteral(dict.downloadNoIFN)+'</strong></div> \
 			<br> \
@@ -852,28 +852,28 @@ function updateHTMLtemplates() {
 			<div class="btn-group" role="group" aria-label="Download choices"> \
 				{{#plotsAvailable}} \
 				<input class="btn-check check-download plots" type="checkbox" value="" id="checkPlots"> \
-				<label class="btn btn-outline-primary" for="checkPlots">'+getLiteral(dict.plots)+'</label> \
+				<label class="btn btn-outline-secondary" for="checkPlots">'+getLiteral(dict.plots)+'</label> \
 				<input class="btn-check check-download trees" type="checkbox" value="" id="checkTrees"> \
-				<label class="btn btn-outline-primary" for="checkTrees">'+getLiteral(dict.trees)+'</label> \
+				<label class="btn btn-outline-secondary" for="checkTrees">'+getLiteral(dict.trees)+'</label> \
 				{{/plotsAvailable}} \
 				<input class="btn-check check-download regions" type="checkbox" value="" id="checkRegions"> \
-				<label class="btn btn-outline-primary" for="checkRegions">'+getLiteral(dict.regions)+'</label> \
+				<label class="btn btn-outline-secondary" for="checkRegions">'+getLiteral(dict.regions)+'</label> \
 				{{#inSpain}} \
 				<input class="btn-check check-download munis" type="checkbox" value="" id="checkMunis"> \
-				<label class="btn btn-outline-primary" for="checkMunis">'+getLiteral(dict.municipalities)+'</label> \
+				<label class="btn btn-outline-secondary" for="checkMunis">'+getLiteral(dict.municipalities)+'</label> \
 				{{/inSpain}} \
 				<input class="btn-check check-download patches" type="checkbox" value="" id="checkPatches"> \
-				<label class="btn btn-outline-primary" for="checkPatches">'+getLiteral(dict.patches)+'</label> \
+				<label class="btn btn-outline-secondary" for="checkPatches">'+getLiteral(dict.patches)+'</label> \
 			</div> \
 			<br><div id="downloadNothing"><strong>'+getLiteral(dict.downloadNothing)+'</strong></div> \
 			<br><div>'+getLiteral(dict.downloadFormatChoose)+'</div> \
 			<div class="btn-group" role="group" aria-label="Download IFN"> \
 				<input type="radio" class="btn-check radio-format" name="format" id="GeoJSON" autocomplete="off"> \
-				<label class="btn btn-outline-primary" for="GeoJSON">GeoJSON</label> \
+				<label class="btn btn-outline-secondary" for="GeoJSON">GeoJSON</label> \
 				<input type="radio" class="btn-check radio-format" name="format" id="CSV" autocomplete="off"> \
-				<label class="btn btn-outline-primary" for="CSV">CSV</label> \
+				<label class="btn btn-outline-secondary" for="CSV">CSV</label> \
 				<input type="radio" class="btn-check radio-format" name="format" id="XLSX" autocomplete="off"> \
-				<label class="btn btn-outline-primary" for="XLSX">XLSX</label> \
+				<label class="btn btn-outline-secondary" for="XLSX">XLSX</label> \
 			</div> \
 			{{#plotsFiltered}} \
 			<div class="mt-2 text-secondary"><i class="bi bi-funnel-fill"></i> '+getLiteral(dict.downloadPlotsFiltered)+'</div> \
@@ -908,9 +908,9 @@ function updateHTMLtemplates() {
 		<div id="downloadNothing"><strong>'+getLiteral(dict.downloadNothing)+'</strong></div> \
 		<br><div>'+getLiteral(dict.downloadFormatChoose)+'</div> \
 		<input type="radio" class="btn-check downloadRadio" name="format" id="GeoJSON" autocomplete="off"> \
-		<label class="btn btn-outline-primary" for="GeoJSON">GeoJSON</label> \
+		<label class="btn btn-outline-secondary" for="GeoJSON">GeoJSON</label> \
 		<input type="radio" class="btn-check downloadRadio" name="format" id="CSV" autocomplete="off"> \
-		<label class="btn btn-outline-primary" for="CSV">CSV</label> \
+		<label class="btn btn-outline-secondary" for="CSV">CSV</label> \
 		<div id="downloadNoFormat"><strong>'+getLiteral(dict.downloadNoFormat)+'</strong></div> \
 	</div>';*/
 	
@@ -959,22 +959,22 @@ function updateHTMLtemplates() {
 			<span class="ms-1">'+ getLiteral(dict.noPatchesDownloaded) +'</span> \
 		</div> \
 		<div id="mibarradescarga_div" class="progress my-1" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"> \
-			<div id="mibarradescarga" class="progress-bar progress-bar-striped progress-bar-animated bg-primary" style="width: 0%" >0%</div> \
+			<div id="mibarradescarga" class="progress-bar progress-bar-striped progress-bar-animated bg-success" style="width: 0%" >0%</div> \
 		</div> \
 		<div id="downloadSuccess" class="d-none"><br><strong>'+getLiteral(dict.downloadSuccess)+'</strong></div> \
 	</div>';
 	
 	footerDescargaDatos = 
-	'<button id="downloadClose" type="button" class="btn btn-secondary" \
+	'<button id="downloadClose" type="button" class="btn btn-outline-secondary" \
 			data-bs-dismiss="modal" aria-label="Close">'+getLiteral(dict.cancel)+'</button> \
 	<button id="downloadData" type="button" class="btn btn-primary" disabled>'+getLiteral(dict.download)+'</button>';
 	
 	footerDescargando = 
-	'<button id="downloadCancel" type="button" class="btn btn-secondary" \
+	'<button id="downloadCancel" type="button" class="btn btn-outline-secondary" \
 			data-bs-dismiss="modal" aria-label="Close">'+getLiteral(dict.cancel)+'</button>';
 	
 	footerDescargaDatosExito = 
-	'<button id="downloadClose" type="button" class="btn btn-primary" \
+	'<button id="downloadClose" type="button" class="btn btn-outline-secondary" \
 			data-bs-dismiss="modal" aria-label="Close">'+getLiteral(dict.close)+'</button>';
 
 
@@ -1229,7 +1229,7 @@ function updateHTMLtemplates() {
 					{{/hayDC}} \
 					<!-- BACK AND DELETE BUTTONS --> \
 					<div class="float-end mt-4"> \
-						<button type="button" class="btn btn-primary goBack">'+getLiteral(dict.back)+'</button> \
+						<button type="button" class="btn btn-outline-secondary goBack"><span class="bi bi-arrow-left me-1" style="pointer-events: none;"></span>'+getLiteral(dict.back)+'</button> \
 					</div> \
 				</div> \
 			</div> \
@@ -1407,7 +1407,7 @@ function updateHTMLtemplates() {
 					{{/hayDC}} \
 					<!-- BACK AND DELETE BUTTONS --> \
 					<div class="float-end mt-3"> \
-						<button type="button" class="btn btn-primary goBack">'+getLiteral(dict.back)+'</button> \
+						<button type="button" class="btn btn-outline-secondary goBack"><span class="bi bi-arrow-left me-1" style="pointer-events: none;"></span>'+getLiteral(dict.back)+'</button> \
 					</div> \
 				</div> \
 			</div> \
@@ -1418,9 +1418,9 @@ function updateHTMLtemplates() {
 	alertQuestionnaireTemplate =
 	'<div id="questalert" class="alert alert-secondary ms-2 mb-4 ms-md-4 p-2 alert-dismissible fade show text-center" role="alert"> \
 		<p class="my-0"><h6>'+getLiteral(dict.questtext)+'</h6></p> \
-		<button id="questbotlater" type="button" class="btn btn-secondary">'+getLiteral(dict.later)+'</button>\
-		<button id="questbotno" type="button" class="btn btn-secondary mx-2">'+getLiteral(dict.no)+'</button>\
-		<button id="questbotyes" type="button" questurl="'+getLiteral(dict.questurl)+'" class="btn btn-secondary">'+getLiteral(dict.yes)+'</button>\
+		<button id="questbotlater" type="button" class="btn btn-outline-secondary">'+getLiteral(dict.later)+'</button>\
+		<button id="questbotno" type="button" class="btn btn-outline-secondary mx-2">'+getLiteral(dict.no)+'</button>\
+		<button id="questbotyes" type="button" questurl="'+getLiteral(dict.questurl)+'" class="btn btn-success">'+getLiteral(dict.yes)+'</button>\
 	</div>';
 }
 

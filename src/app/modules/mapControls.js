@@ -239,7 +239,7 @@ function cargarBotonesMapa() {
 		// sólo un botón activo en la botonera de la derecha (dic-26)
 		cerrarControlesDerecha('locate');
 		// estilo botón en modo edición
-		document.querySelector(".leaflet-control-locate a").style.backgroundColor = "#6c757d";
+		document.querySelector(".leaflet-control-locate a").style.backgroundColor = "var(--fx-activo)";
 		document.querySelector(".leaflet-control-locate a span").style.color = "white";
 		sendEvent( 'select_content', { content_type: 'activate_my_location' } );
 	});	
@@ -299,7 +299,7 @@ function cargarBotonesMapa() {
 			const tostada = bootstrap.Toast.getOrCreateInstance(document.getElementById('mitostada'));
 			tostada.show();
 			// actualizo aspecto botón (pulsado)
-			document.querySelector(".download").setAttribute("style", "background-color: #6c757d;");
+			document.querySelector(".download").setAttribute("style", "background-color: var(--fx-activo);");
 			document.querySelector(".download span").setAttribute("style", "color: white;");
 		},
 		alTerminar: function (poligono) {
@@ -378,8 +378,10 @@ function incluirContenidoBotonLayers() {
 // PANELES DE LA DERECHA (dic-26, fase 5): capas y parcelas flotan a la izquierda de su botón (forexp.css), con la altura
 // justa para no quedar debajo del panel de arriba, se cierran al pulsar en el mapa, y sólo hay un botón activo a la vez
 // (capas, parcelas, descarga o mi localización)
+const panelesColapsables = [];	// dic-26: [{ panel, selBoton }], para reajustar su altura al volver al mapa o al cambiar la ventana
 function prepararColapsable(idPanel, selBoton, nombre) {
 	const panel = document.getElementById(idPanel);
+	panelesColapsables.push({ panel, selBoton });
 	const cerrarAlPulsarMapa = event => {
 		// el botón ya cierra el panel por sí mismo
 		if (!event.target.closest('#' + idPanel) && !event.target.closest(selBoton))
@@ -391,7 +393,7 @@ function prepararColapsable(idPanel, selBoton, nombre) {
 	});
 	panel.addEventListener('shown.bs.collapse', () => {
 		document.getElementById('mimapa').addEventListener('click', cerrarAlPulsarMapa);
-		document.querySelector(selBoton).style.backgroundColor = "#6c757d";
+		document.querySelector(selBoton).style.backgroundColor = "var(--fx-activo)";
 		document.querySelector(selBoton + " span").style.color = "white";
 	});
 	panel.addEventListener('hidden.bs.collapse', () => {
@@ -404,6 +406,10 @@ function prepararColapsable(idPanel, selBoton, nombre) {
 // izquierda le queda encima (pantallas estrechas), hasta la base de ese panel
 function ajustarAlturaPanel(panel, boton) {
 	const rb = boton.getBoundingClientRect();
+	// dic-26: con el mapa escondido (p. ej. en un dashboard) el botón no ocupa nada y el panel se quedaba en el mínimo: se
+	// ajusta al volver al mapa (reajustarPaneles)
+	if (rb.height === 0)
+		return;
 	let tope = document.getElementById('mimapa').getBoundingClientRect().top;
 	const pc = document.querySelector('.panel-control');
 	if (pc) {
@@ -414,6 +420,15 @@ function ajustarAlturaPanel(panel, boton) {
 	}
 	panel.style.maxHeight = Math.max(120, rb.bottom - tope - 8) + 'px';
 }
+// altura de los paneles abiertos (al volver al mapa desde otra página y al cambiar el tamaño de la ventana)
+function reajustarPaneles() {
+	for (const { panel, selBoton } of panelesColapsables) {
+		const boton = document.querySelector(selBoton);
+		if (boton && (panel.classList.contains('show') || panel.classList.contains('collapsing')))
+			ajustarAlturaPanel(panel, boton);
+	}
+}
+window.addEventListener('resize', reajustarPaneles);
 // cierra los paneles de capas y de parcelas (sin tocar el polígono ni la localización)
 function cerrarPanelesDerecha() {
 	for (const id of ['sel-layers', 'sel-plots']) {
@@ -651,4 +666,4 @@ function actualizarEtiquetasLDraw() {
 	drawControl.actualizarTextos();
 }
 
-export { cargarPanel, cargarBotonesMapa, actualizarIdiomaPanel, ajustarControlesInventario };
+export { cargarPanel, cargarBotonesMapa, actualizarIdiomaPanel, ajustarControlesInventario, reajustarPaneles };
