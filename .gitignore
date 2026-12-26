@@ -15,3 +15,6 @@ calculosCeldasTeselas.txt
 
 # quito fich config.json por las credenciales
 config.json
+
+# token de CRAFTS para el proxy de desarrollo (.proxyrc.js)
+.crafts-token

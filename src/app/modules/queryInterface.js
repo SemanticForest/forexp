@@ -5,10 +5,10 @@ import Mustache from 'mustache';
 /////////////// SOLR
 
 function TextEngine(suggestPath, selectPath) {
-	// inicialización de opciones
+	// inicialización de opciones (dic-26: sin Content-Type, que en un GET no pinta nada y obliga a una petición OPTIONS previa)
 	const options = {
 			method: 'GET',
-			headers: {	'Content-Type': 'application/json'	}
+			headers: {}
 		};
 			
 	// test 
@@ -122,12 +122,11 @@ function CraftsAPI(craftsConfig) {
 	let cacheindex; // índice organizada con claves por id de cada iri a las urls para que ocupe menos
 
 	// inicialización de opciones
+	// dic-26: sin Content-Type (en un GET no pinta nada y obliga a una petición OPTIONS previa), y con Authorization sólo si
+	// hay token en la configuración (detrás del proxy del mismo origen, que lo pone él, no lo hay)
 	const options = {
 			method: 'GET',
-			headers: {
-				'Content-Type': 'application/json',
-				'Authorization': craftsConfig.auth
-			}
+			headers: craftsConfig.auth? { 'Authorization': craftsConfig.auth } : {}
 		};
 			
 	// test 

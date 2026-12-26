@@ -111,8 +111,10 @@
 	
 	
 	"craftsConfig": {
-		"api": '<URL de la API de CRAFTS para Forest Explorer>',
-		"auth": 'Bearer <token de la API de CRAFTS>',
+		// dic-26: detrás del proxy del mismo origen, que pone el token (deploy/nginx-crafts.conf en producción, .proxyrc.js
+		// en desarrollo, con el token en .crafts-token): '/crafts/apis/forestexp' y sin "auth". Con la URL completa de
+		// la API, "auth": 'Bearer <token de la API de CRAFTS>' (el token llega entonces al navegador)
+		"api": '/crafts/apis/forestexp',
 		"queryNopars": '/query?id={{{queryName}}}',
 		"querySubclasses": '/query?id=subclasses&ancestor={{{ancestor}}}',
 		"queryCountPlotsPerTaxonProv": '/query?id=countPlotsPerTaxonProv{{#ifn2}}&ifn2=true{{/ifn2}}{{#ifn3}}&ifn3=true{{/ifn3}}{{#ifn4}}&ifn4=true{{/ifn4}}',

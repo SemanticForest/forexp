@@ -53,6 +53,10 @@ import { logError, instalarRegistro } from './modules/log.js';
 // variables globales
 let Sesion, Datos, Layers, Crafts, Solr, mimodal;
 
+// dic-26: la URL de la API puede ser relativa (proxy en el mismo origen que pone el token, que así no llega al navegador):
+// la resuelvo aquí, porque las claves de la caché de datos y su índice son URLs absolutas
+config.craftsConfig.api = new URL(config.craftsConfig.api, window.location.href).href.replace(/\/$/, '');
+
 // vamos a la inicialización
 inicializar();
 
