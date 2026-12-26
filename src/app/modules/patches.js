@@ -16,7 +16,10 @@ import { GeoJSON } from 'leaflet';
 // distinguir las teselas; los del resto (agrícola, improductivo, agua...) son más tenues: en el MFE25 las carreteras, caminos y
 // parcelas agrícolas son teselas estrechas y con el borde opaco se realzaban demasiado. Se pueden ajustar con
 // config.estiloTeselas ({ peso, opacidadMonte, opacidadResto })
-const ESTILO_TESELAS = Object.assign({ peso: 0.5, opacidadMonte: 0.9, opacidadResto: 0.45, relleno: 0.4, zFino: 7, pesoFino: 0.3 },
+// dic-26: smoothFactor = tolerancia (en píxeles de pantalla) con la que Leaflet simplifica cada polígono al pintarlo
+// (1 por defecto); más alto, menos puntos que pintar en cada repintado
+const ESTILO_TESELAS = Object.assign({ peso: 0.5, opacidadMonte: 0.9, opacidadResto: 0.45, relleno: 0.4, zFino: 7, pesoFino: 0.3,
+		smoothFactor: 1.5 },
 	config.estiloTeselas || {});
 // dic-26: con zoom muy bajo (hasta zFino) los bordes formaban una trama muy densa: más finos
 function pesoTeselas() {
@@ -102,6 +105,8 @@ function inicializarTeselas() {
 	pesoAplicado = null;
 	// devuelvo la capa GEOJSON para las teselas
 	return new GeoJSON(null, {
+		// simplificación al pintar (dic-26; ver ESTILO_TESELAS)
+		smoothFactor: ESTILO_TESELAS.smoothFactor,
 		// registro la capa de Leaflet de cada tesela en cuanto se crea
 		onEachFeature: function(feature, layer) {
 			Sesion.tesPintadas[feature.properties.iri] = layer;

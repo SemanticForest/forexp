@@ -378,9 +378,10 @@
 	// tope de la escala de color de las parcelas (pies/ha) mientras no llega el percentil 99 de cada taxón (dic-26)
 	"ntSatParcela": 1500,
 	// dic-26: estilo de las capas, para ajustarlo sin tocar el código (los valores por omisión están en el código; aquí sólo hace
-	// falta lo que se cambie). Teselas (patches.js): grosor y opacidad del borde (monte y resto), relleno, zoom y grosor finos;
-	// con satélite, zSatFino es el zoom hasta el que los bordes del monte son más tenues
-	"estiloTeselas": { "peso": 0.5, "opacidadMonte": 0.9, "opacidadResto": 0.45, "relleno": 0.4, "zFino": 7, "pesoFino": 0.3 },
+	// falta lo que se cambie). Teselas (patches.js): grosor y opacidad del borde (monte y resto), relleno, zoom y grosor finos,
+	// y smoothFactor (simplificación de Leaflet al pintar, en píxeles; 1 en Leaflet)
+	"estiloTeselas": { "peso": 0.5, "opacidadMonte": 0.9, "opacidadResto": 0.45, "relleno": 0.4, "zFino": 7, "pesoFino": 0.3,
+		"smoothFactor": 1.5 },
 	// parcelas (plots.js): borde según el zoom (hasta zFino, hasta zMedio y el resto) y relleno (las que no pasan el filtro, rellenoFuera)
 	"estiloParcelas": { "zFino": 9, "zMedio": 10, "pesoFino": 1, "pesoMedio": 1.5, "peso": 2, "opacidadFino": 0.7, "opacidad": 1,
 		"relleno": 0.75, "rellenoFuera": 0.5 },
