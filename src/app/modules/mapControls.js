@@ -205,29 +205,10 @@ function cargarPanel() {
 	
 	// incluyo el panel en el mapa
 	panelInfo.addTo(Mimapa);
+	aislarControles();
 		    
-    // si es terminal táctil desactivo los eventos de dragging del mapa en el panel del formulario
-    if (('ontouchstart' in window) || (navigator.MaxTouchPoints > 0) || (navigator.msMaxTouchPoints > 0)) {
-    	panelInfo.getContainer().addEventListener('touchstart', function () {
-    		Mimapa.dragging.disable();
-    	}); 
-    	panelInfo.getContainer().addEventListener('touchend', function () {
-    		Mimapa.dragging.enable();
-    	});
-    } else { // para terminales no táctiles desactivo los listeners del mapa al entrar en el panel del formulario
-    	// Disable dragging, scrollWheelZoom and doubleClickZoom when user's cursor enters the element
-		panelInfo.getContainer().addEventListener('mouseover', function () {
-			Mimapa.dragging.disable();
-			Mimapa.scrollWheelZoom.disable();
-			//Mimapa.doubleClickZoom.disable();
-		});
-		// Re-enable dragging, scrollWheelZoom and doubleClickZoom when user's cursor leaves the element
-		panelInfo.getContainer().addEventListener('mouseout', function () {
-			Mimapa.dragging.enable();
-			Mimapa.scrollWheelZoom.enable();
-			//Mimapa.doubleClickZoom.enable();
-		});
-    }
+	// dic-26: sin los mouseover/mouseout que desactivaban el arrastre y la rueda del mapa (aislarControles ya lo evita, y
+	// podían dejar el mapa sin arrastre si desaparecía bajo el cursor el elemento pulsado, como al quitar un filtro de taxón)
 	
 	// inicializo panel
 	panelInfo.init();
@@ -236,6 +217,8 @@ function cargarPanel() {
 
 // BOTONES LATERALES MAPA
 function cargarBotonesMapa() {	
+	// dic-26: orden de la botonera de la derecha, de abajo arriba: escala y zoom (map.js), mi localización, capas, parcelas,
+	// descarga y tour (en las esquinas de abajo, cada control nuevo se pone encima de los anteriores)
 	// BOTÓN DE MI LOCALIZACIÓN CON Leaflet.Locate (ver https://github.com/domoritz/leaflet-locatecontrol)
 	//L.control.locate({
 	locateControl = new LocateControl({
@@ -266,35 +249,37 @@ function cargarBotonesMapa() {
 		document.querySelector(".leaflet-control-locate a span").style.color = "";
 		sendEvent( 'select_content', { content_type: 'deactivate_my_location' } );
 	});
-	
-	
-	// BOTÓN TOUR
-	class controlTour extends Control {
+
+	// BOTÓN CAPAS DEL MAPA
+	class controlBotonLayers extends Control {
 		static defaultOptions = { position: 'bottomright' };
 		onAdd(map) {
-			// preparo contenedor para el control del tour
-			const container = DomUtil.create('div', "leaflet-bar leaflet-control div-tour");
-			
-			// link tour
-			const lt = DomUtil.create("a", "leaflet-bar-part leaflet-bar-part-single tour", container);
-			lt.title = getLiteral(dict.tour);
-			lt.href = "#";
-			lt.setAttribute("role", "button");
-			DomUtil.create('span', 'bi bi-question-lg', lt);
-			
-			// listener tour
-			lt.addEventListener('click', function(e) {
-				e.preventDefault(); // Prevent the default behavior of the hyperlink
-				lanzarTour();		
-			});
-			
+			// preparo contenedor para el control de las capas
+			const container = DomUtil.create('div', "leaflet-bar leaflet-control btn-toolbar div-layers");
+			container.setAttribute("role", "toolbar");
 			return container;
 		}
-	}		
+	}
 	// instancio el control
-	const cbt = new controlTour();
+	const cbl = new controlBotonLayers();
 	// incluyo el control en el mapa
-	Mimapa.addControl(cbt);
+	Mimapa.addControl(cbl);
+	// incluyo el contenido boton layers
+	incluirContenidoBotonLayers();
+
+	// BOTÓN PARCELAS (dic-26, fase 5): mostrarlas, seguimiento y clase de parcela
+	class controlBotonParcelas extends Control {
+		static defaultOptions = { position: 'bottomright' };
+		onAdd(map) {
+			const container = DomUtil.create('div', "leaflet-bar leaflet-control btn-toolbar div-plots");
+			container.setAttribute("role", "toolbar");
+			// que la rueda no haga zoom en el mapa (los clics no se cortan: el colapsable de Bootstrap los necesita)
+			DomEvent.disableScrollPropagation(container);
+			return container;
+		}
+	}
+	Mimapa.addControl(new controlBotonParcelas());
+	incluirContenidoBotonParcelas();
 
 	// BOTÓN DESCARGA: dibujo del polígono (dic-26: control propio, poligono.js, en lugar de Leaflet.Draw)
 	Layers.editableLayer = new FeatureGroup();
@@ -331,69 +316,36 @@ function cargarBotonesMapa() {
 	});
 	Mimapa.addControl(drawControl);
 
-
-	// BOTÓN CAPAS DEL MAPA
-	class controlBotonLayers extends Control {
+	// BOTÓN TOUR
+	class controlTour extends Control {
 		static defaultOptions = { position: 'bottomright' };
 		onAdd(map) {
-			// preparo contenedor para el control de las capas
-			const container = DomUtil.create('div', "leaflet-bar leaflet-control btn-toolbar div-layers");
-			container.setAttribute("role", "toolbar");
+			// preparo contenedor para el control del tour
+			const container = DomUtil.create('div', "leaflet-bar leaflet-control div-tour");
+			
+			// link tour
+			const lt = DomUtil.create("a", "leaflet-bar-part leaflet-bar-part-single tour", container);
+			lt.title = getLiteral(dict.tour);
+			lt.href = "#";
+			lt.setAttribute("role", "button");
+			DomUtil.create('span', 'bi bi-question-lg', lt);
+			
+			// listener tour
+			lt.addEventListener('click', function(e) {
+				e.preventDefault(); // Prevent the default behavior of the hyperlink
+				lanzarTour();		
+			});
+			
 			return container;
 		}
-	}
+	}		
 	// instancio el control
-	const cbl = new controlBotonLayers();
+	const cbt = new controlTour();
 	// incluyo el control en el mapa
-	Mimapa.addControl(cbl);
-    // si es terminal táctil desactivo los eventos de dragging del mapa en el panel del formulario
-    if (('ontouchstart' in window) || (navigator.MaxTouchPoints > 0) || (navigator.msMaxTouchPoints > 0)) {
-    	document.querySelector('.div-layers').addEventListener('touchstart', function () {
-    		Mimapa.dragging.disable();
-    	}); 
-    	document.querySelector('.div-layers').addEventListener('touchend', function () {
-    		Mimapa.dragging.enable();
-    	});
-    } else { // para terminales no táctiles desactivo los listeners del mapa al entrar en el panel del formulario
-    	// Disable dragging, scrollWheelZoom and doubleClickZoom when user's cursor enters the element
-    	document.querySelector('.div-layers').addEventListener('mouseover', function () {
-			Mimapa.dragging.disable();
-			Mimapa.scrollWheelZoom.disable();
-			//Mimapa.doubleClickZoom.disable();
-		});
-		// Re-enable dragging, scrollWheelZoom and doubleClickZoom when user's cursor leaves the element
-		document.querySelector('.div-layers').addEventListener('mouseout', function () {
-			Mimapa.dragging.enable();
-			Mimapa.scrollWheelZoom.enable();
-			//Mimapa.doubleClickZoom.enable();
-		});
-    }	
-	// incluyo el contenido boton layers
-	incluirContenidoBotonLayers();
+	Mimapa.addControl(cbt);
 
-	// BOTÓN PARCELAS (dic-26, fase 5): mostrarlas, seguimiento y clase de parcela
-	class controlBotonParcelas extends Control {
-		static defaultOptions = { position: 'bottomright' };
-		onAdd(map) {
-			const container = DomUtil.create('div', "leaflet-bar leaflet-control btn-toolbar div-plots");
-			container.setAttribute("role", "toolbar");
-			// que la rueda no haga zoom en el mapa (los clics no se cortan: el colapsable de Bootstrap los necesita)
-			DomEvent.disableScrollPropagation(container);
-			return container;
-		}
-	}
-	Mimapa.addControl(new controlBotonParcelas());
-	// como en el de capas: sin arrastrar el mapa mientras se usa el control
-	const divPlots = document.querySelector('.div-plots');
-	if (('ontouchstart' in window) || (navigator.maxTouchPoints > 0)) {
-		divPlots.addEventListener('touchstart', () => Mimapa.dragging.disable());
-		divPlots.addEventListener('touchend', () => Mimapa.dragging.enable());
-	}
-	else {
-		divPlots.addEventListener('mouseover', () => Mimapa.dragging.disable());
-		divPlots.addEventListener('mouseout', () => Mimapa.dragging.enable());
-	}
-	incluirContenidoBotonParcelas();
+	// que los clics, el doble clic y la rueda en los controles no lleguen al mapa (no abren popups ni hacen zoom)
+	aislarControles();
 }
 
 // CAPAS DEL MAPA
@@ -480,6 +432,18 @@ function cerrarControlesDerecha(excepto) {
 		drawControl.cancelar();
 	if (excepto !== 'locate' && locateControl && locateControl._active)
 		locateControl.stop();
+}
+// que los clics, el doble clic y la rueda en los controles del mapa no lleguen a él (dic-26): Leaflet ignora los clics de
+// dentro (no abre popups de lo que hay debajo) y no arrastra ni hace zoom; los clics siguen llegando al documento, como
+// necesitan los colapsables y desplegables de Bootstrap
+function aislarControles() {
+	for (const c of Mimapa.getContainer().querySelectorAll('.leaflet-control')) {
+		if (c.dataset.aislado)
+			continue;
+		DomEvent.disableClickPropagation(c);
+		DomEvent.disableScrollPropagation(c);
+		c.dataset.aislado = '1';
+	}
 }
 function handleLayerChange() {	
 	// recupero valores
