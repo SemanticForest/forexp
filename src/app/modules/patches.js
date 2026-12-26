@@ -552,20 +552,58 @@ function pintarTeselas(turis) {
 	if (teselas.length == 0)
 		return 0;
 	
-	// pinto las teselas (onEachFeature registra cada capa en Sesion.tesPintadas)
-	Layers.tess.addData(teselas);
-	const pturis = teselas.map(t => t.properties.iri);
+	// dic-26: se añaden a Leaflet desde una cola, en trozos de TROZO_TESELAS por tarea, cediendo el control al navegador
+	// entre uno y otro, para que los lotes no bloqueen el mapa varios cientos de milisegundos (muchos lotes llegan a la vez
+	// de la caché y se juntarían en la misma tarea). Las que esperan quedan reservadas (un true en Sesion.tesPintadas): no
+	// se piden ni se pintan dos veces, y si la vista cambia antes, la actualización siguiente quita la reserva y no se pintan
+	for (const t of teselas) {
+		Sesion.tesPintadas[t.properties.iri] = true;
+		colaTeselas.push(t);
+	}
+	capaCola = Layers.tess;
+	if (!colaProgramada) {
+		colaProgramada = true;
+		setTimeout(vaciarColaTeselas, 0);
+	}
 	
-	// pongo popups a pturis
-	ajustarPopupsTeselas(pturis, true);
-	
-	// mando al fondo las teselas nuevas, por debajo de parcelas y árboles (dic-26: sólo las nuevas; las ya pintadas
-	// siguen al fondo, y llevar al fondo toda la capa en cada lote recorría todas las teselas pintadas)
-	for (const turi of pturis)
-		Sesion.tesPintadas[turi]?.bringToBack?.();
-	
-	// devuelvo las teselas pintadas
-	return pturis.length;
+	// devuelvo las teselas pintadas (o a punto de pintarse)
+	return teselas.length;
+}
+const TROZO_TESELAS = 200;
+let colaTeselas = [];
+let capaCola = null;
+let colaProgramada = false;
+function vaciarColaTeselas() {
+	colaProgramada = false;
+	// si se ha rehecho la capa (quitarTeselas), las que quedaban ya no se pintan
+	if (Layers.tess !== capaCola) {
+		colaTeselas = [];
+		return;
+	}
+	const trozo = [];
+	while (trozo.length < TROZO_TESELAS && colaTeselas.length > 0) {
+		const t = colaTeselas.shift();
+		// sólo las que siguen reservadas
+		if (Sesion.tesPintadas[t.properties.iri] === true)
+			trozo.push(t);
+	}
+	if (trozo.length > 0) {
+		for (const t of trozo)
+			delete Sesion.tesPintadas[t.properties.iri]; // quito la reserva: onEachFeature registra la capa
+		// pinto las teselas (onEachFeature registra cada capa en Sesion.tesPintadas)
+		capaCola.addData(trozo);
+		const pturis = trozo.map(t => t.properties.iri);
+		// pongo popups a pturis
+		ajustarPopupsTeselas(pturis, true);
+		// mando al fondo las teselas nuevas, por debajo de parcelas y árboles (dic-26: sólo las nuevas; las ya pintadas
+		// siguen al fondo, y llevar al fondo toda la capa en cada lote recorría todas las teselas pintadas)
+		for (const turi of pturis)
+			Sesion.tesPintadas[turi]?.bringToBack?.();
+	}
+	if (colaTeselas.length > 0) {
+		colaProgramada = true;
+		setTimeout(vaciarColaTeselas, 0);
+	}
 }
 
 function ajustarColorTeselas(turis, todas) { // todas o sólo monte
