@@ -536,7 +536,8 @@ function cargarURL(inicial) {
 			// extraigo la configuración del mapa de parámetros "mapType", "mapDetails", "plots"
 			// valores válidos los de config.mapConfig (y valor por defecto el 0)
 			for (let mappar in config.mapConfig) {
-				const val = urlParams.get(mappar);
+				// dic-26: nombre y valores de la URL (base, layer, clim, daso...); también los antiguos (mapType, mapDetails...)
+				const val = valorInternoURL(mappar, urlParams.get(nombreParamURL(mappar)) ?? urlParams.get(mappar));
 				const valdef = config.mapConfig[mappar][0];
 				Sesion.estado[mappar] = (val && config.mapConfig[mappar].includes(val))? val : valdef;
 				// conversión de "true" y "false"
@@ -560,10 +561,11 @@ function cargarURL(inicial) {
 					// si piri es válida...
 					Sesion.estado.path = pathels[1];
 					Sesion.estado.etid = piri;
-					// me guardo los ifns del dashboard					
+					// me guardo los ifns del dashboard: ifn=ifn2,ifn3 (dic-26; antes ifn2=true&ifn3=true, que también se acepta)
+					const listaIfns = (urlParams.get('ifn') || '').split(',');
 					for (const ifnev of config.ifnVersions) {
-						if (urlParams.get(ifnev) === 'true')
-							Sesion.estado.oifns[ifnev] = true;					
+						if (listaIfns.includes(ifnev) || urlParams.get(ifnev) === 'true')
+							Sesion.estado.oifns[ifnev] = true;
 					}
 					break;
 				}
@@ -747,6 +749,28 @@ function vistaMapa(esmapa) {
 //////////////////////////////////////////////
 // GENERACIÓN DE LA URL A PARTIR DE LA SESIÓN
 //////////////////////////////////////////////
+// NOMBRES Y VALORES DE LA URL (dic-26): en la URL, nombres cortos en inglés; dentro, los de siempre (Sesion.estado.mapType...).
+// Al leer se aceptan también los nombres y valores antiguos, para no romper los enlaces ya compartidos
+// (funciones declaradas y tablas dentro de ellas: cargarURL se llama al iniciar el módulo, antes de llegar aquí)
+function paramsURL() {
+	return { mapType: 'base', mapDetails: 'layer' };
+}
+function valoresURL() {
+	return { mapDetails: { climate: 'clim', dasolidar: 'daso' } };
+}
+function nombreParamURL(par) {
+	return paramsURL()[par] || par;
+}
+function valorURL(par, val) {
+	const t = valoresURL()[par];
+	return (t && t[val]) || val;
+}
+function valorInternoURL(par, val) {
+	const t = valoresURL()[par];
+	const eq = t && Object.entries(t).find(([, v]) => v === val);
+	return eq? eq[0] : val;
+}
+
 function obtenerURL() { // devuelve la URL a partir de Sesion.estado
 	// preparo la URL base con el path de Sesion.estado.path
 	const { protocol, host } = window.location;
@@ -762,8 +786,12 @@ function obtenerURL() { // devuelve la URL a partir de Sesion.estado
 		searchpars.push('loc=' + loc2string(Sesion.estado.loc));
 	if (Sesion.estado.path === "map") {
 		// configuración del mapa				
-		for (let mappar in config.mapConfig) 
-			searchpars.push(mappar + '='+Sesion.estado[mappar]);	
+		// configuración del mapa (dic-26: con los nombres y valores de la URL, y sin los valores por defecto)
+		for (let mappar in config.mapConfig) {
+			const val = String(Sesion.estado[mappar]);
+			if (val !== String(config.mapConfig[mappar][0]))
+				searchpars.push(nombreParamURL(mappar) + '=' + valorURL(mappar, val));
+		}
 		// configuración de la versión del ifn
 		searchpars.push('ifn='+Sesion.estado.ifn);
 		
@@ -786,8 +814,9 @@ function obtenerURL() { // devuelve la URL a partir de Sesion.estado
 	
 	// CASO DASHBOARD
 	if (Sesion.estado.path === "plot") {
-		for (const ifnev in Sesion.estado.oifns)
-			searchpars.push(ifnev + '=true');
+		const ifns = config.ifnVersions.filter(ifnev => Sesion.estado.oifns[ifnev]);
+		if (ifns.length > 0)
+			searchpars.push('ifn=' + ifns.join(','));
 	}
 		
 	// incluyo los searchpars
