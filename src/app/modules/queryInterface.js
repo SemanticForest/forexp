@@ -109,7 +109,12 @@ function CraftsAPI(craftsConfig) {
 	const enVuelo = new Map();
 	
 	//const CACHE_VERSION = 1;
-	const CACHE_NAME = 'forexp-cache-' + config.versionCode;
+	// dic-26: el nombre de la caché lleva también la fecha de los datos de la API (Last-Modified de su configuración,
+	// que CRAFTS calcula con sus ficheros y los de las APIs que compone): al publicar datos nuevos, la caché anterior
+	// se borra entera al arrancar (sin Last-Modified, como antes, sólo con versionCode)
+	let cacheName = 'forexp-cache-' + config.versionCode;
+	// máximo de entradas de la caché: al arrancar se borran las más antiguas (la Cache API las da en orden de guardado)
+	const MAX_ENTRADAS = config.maxCacheEntries ?? 20000;
 	// ya no purgo la caché
 	//const CACHE_LIFE = 604800000; // 7*24*3600*1000 ms, una semana como máximo
 	let datacache;
@@ -131,11 +136,16 @@ function CraftsAPI(craftsConfig) {
 		options.method = 'GET';
 		// hago log de la url de prueba
 		console.debug(craftsConfig.api);
-		const response = await fetch(craftsConfig.api, options);
+		const response = await fetch(craftsConfig.api, { ...options, cache: 'no-cache' });
 		if (response.ok) {// if HTTP-status is 200-299
+			// fecha de los datos de la API (dic-26)
+			const fecha = Date.parse(response.headers.get('Last-Modified'));
+			if (!isNaN(fecha))
+				cacheName += '-' + fecha;
+			console.info('Caché de datos: ' + cacheName);
 			//await this.initCache(); // aprovecho para inicializar la caché y las urls guardadas
 			// abro la caché
-			datacache = await caches.open(CACHE_NAME);
+			datacache = await caches.open(cacheName);
 			return Promise.resolve(true);
 		}
 		else  {
@@ -158,11 +168,13 @@ function CraftsAPI(craftsConfig) {
 	// inicializo caché
 	this.initCache = async function() {
 		if (!datacache)
-			datacache = await caches.open(CACHE_NAME);
+			datacache = await caches.open(cacheName);
 							
 		console.time("Indexado caché");
-		// extraigo las urls
-		const urls = (await datacache.keys()).map(key => key.url);
+		// extraigo las urls (dic-26: si hay más de MAX_ENTRADAS, las más antiguas se borran y no se indexan)
+		const claves = await datacache.keys();
+		const sobrantes = claves.length > MAX_ENTRADAS? claves.slice(0, claves.length - MAX_ENTRADAS) : [];
+		const urls = claves.slice(sobrantes.length).map(key => key.url);
 		// inicializo cacheurls
 		cacheurls = {};
 		// filtro urls y organizo cacheurls
@@ -212,27 +224,42 @@ function CraftsAPI(craftsConfig) {
 				}		
 			}		
 		}
-		console.info("Caché - #entradas: " + urls.length + " #indexadas: " + nicurls);
+		console.info("Caché - #entradas: " + urls.length + " #indexadas: " + nicurls + " #a borrar (las más antiguas): " + sobrantes.length);
 		console.timeEnd("Indexado caché");
+		// borro las sobrantes poco a poco, sin estorbar
+		if (sobrantes.length > 0)
+			borrarEntradas(sobrantes);
 		
 		// borrado cachés antiguas
 		caches.keys().then((cacheNames) =>
 			Promise.all(
-				cacheNames.map((cacheName) => {
-					if (cacheName !== CACHE_NAME) {
-						console.log("Deleting out of date cache:", cacheName);
-						return caches.delete(cacheName);
+				cacheNames.map((nombre) => {
+					if (nombre !== cacheName) {
+						console.log("Deleting out of date cache:", nombre);
+						return caches.delete(nombre);
 					}
 				}),
 			),
 		);
 	}
 	
+	// borrado de entradas de la caché en lotes, cuando el navegador está libre
+	async function borrarEntradas(peticiones) {
+		const LOTE = 200;
+		for (let i = 0; i < peticiones.length; i += LOTE) {
+			await new Promise(resolve => (window.requestIdleCallback || setTimeout)(resolve));
+			await Promise.all(peticiones.slice(i, i + LOTE).map(p => datacache.delete(p).catch(() => false)));
+		}
+		console.info("Caché - borradas las " + peticiones.length + " entradas más antiguas");
+	}
+
 	this.cacheandoAdhoc = async function(url, obj) {	
 		if (!datacache)
 			await this.initCache();
 		console.debug("cacheando ad hoc: " + url);
-		await datacache.put(url, new Response(JSON.stringify(obj)));		
+		// dic-26: si no cabe (cuota del navegador), sólo aviso
+		await datacache.put(url, new Response(JSON.stringify(obj)))
+			.catch(err => console.warn('No se pudo guardar en la caché: ' + url.slice(0, 120), err));
 	}
 	
 	this.getCacheUrl = function(id, iri) {

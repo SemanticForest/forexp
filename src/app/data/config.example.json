@@ -134,6 +134,8 @@
 		"resourcesTemplate": '/resources?id={{{id}}}{{#iris}}&iris={{{.}}}{{/iris}}{{#ns}}&ns={{{ns}}}{{/ns}}{{#nspref}}&nspref={{{nspref}}}{{/nspref}}'
 	},
 	
+	// dic-26: máximo de entradas de la caché de datos del navegador (al arrancar se borran las más antiguas)
+	"maxCacheEntries": 20000,
 	"craftsCacheIndex": [
 		{ 
 			"pref": '/resources?id=',

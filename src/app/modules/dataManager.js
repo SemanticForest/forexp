@@ -133,18 +133,21 @@ function cacheandoAdhoc(id, objcachear) {
 		const mins = nss[i];
 		const misuris = nsuris[mins];
 		
-		// sin lotes
-		// preparo la url y el objeto a guardar
-		let url = config.craftsConfig.api + "/object?id=" + id;
-		const objguardar = {};
-		for (let uri of misuris) {
-			url += '&i=p:' + uri.substring(mins.length);
-			objguardar[uri] = objcachear[uri];
+		// dic-26: en lotes de 200 (antes, una sola entrada con todas las IRIs del espacio de nombres, de URL enorme)
+		const LOTE = 200;
+		for (let ind = 0; ind < misuris.length; ind += LOTE) {
+			// preparo la url y el objeto a guardar
+			let url = config.craftsConfig.api + "/object?id=" + id;
+			const objguardar = {};
+			for (let uri of misuris.slice(ind, ind + LOTE)) {
+				url += '&i=p:' + uri.substring(mins.length);
+				objguardar[uri] = objcachear[uri];
+			}
+			// completo la url
+			url += "&ns=" + mins + "&nspref=i";
+			// guardo en la caché
+			Crafts.cacheandoAdhoc(url, objguardar);
 		}
-		// completo la url
-		url += "&ns=" + mins + "&nspref=i";			
-		// guardo en la caché
-		Crafts.cacheandoAdhoc(url, objguardar);
 	}
 }
 // util para usos y taxones
