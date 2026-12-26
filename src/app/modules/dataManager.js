@@ -16,6 +16,13 @@ import { LatLngBounds } from 'leaflet';
 import { logError } from './log.js';
 const MAX_HILOS = 8; // número máximo de peticiones a la red o a la Cache API
 
+// dic-26: memoria de teselas. Uso de cada celda de teselas (et -> instante, en orden de uso: la primera, la que hace
+// más que no se usa) y máximo de teselas en Datos.teselas; por encima, se sueltan las celdas menos usadas que no están
+// en la vista y las teselas que se quedan sin celda y no están pintadas (si se vuelve, salen de la caché del navegador)
+const usoCeldasTeselas = new Map();
+const MAX_TESELAS_MEMORIA = config.maxPatchesInMemory ?? 60000;
+const USO_RECIENTE_MS = 30000; // las celdas usadas hace menos no se sueltan
+
 /////////
 // UTILES
 function descomponerCraftsResources(id, uris) {
@@ -615,6 +622,9 @@ function getQueriesCeldaTeselas(cellX, cellY, zoom, mapa) {
 	return qobjs;
 }
 async function discoverPatchesInCell(objcell, sesion) {
+	// uso de la celda (la paso al final)
+	usoCeldasTeselas.delete(objcell.et);
+	usoCeldasTeselas.set(objcell.et, Date.now());
 	// preinicializo la celda si no existe
 	if (!Datos.celdasTeselas[objcell.et])
 		Datos.celdasTeselas[objcell.et] = { "pending": true };
@@ -724,7 +734,8 @@ async function discoverPatchesInCell(objcell, sesion) {
 									'south': Number(val(row, 'south')),
 									// área en m2 (forestexp la da en ha)
 									'area': 10000 * Number(val(row, 'areaHa')),
-									'pending': true // marco que está pendiente recuperar sus datos
+									'pending': true, // marco que está pendiente recuperar sus datos
+									'creada': Date.now() // dic-26: no se suelta de la memoria hasta que esté en su celda
 								};
 							}
 							// geometría de la capa (en la consulta, una por capa, pues L0 y L1 comparten IRI, y L2 y L3)
@@ -769,7 +780,7 @@ function marcarTeselaForestal(tesela) {
 }
 // copia de la tesela para la caché ad hoc (sin las geometrías de los mapas españoles, que vienen en patchesInBox)
 function teselaParaCache(tesela) {
-	const { geometries, ...resto } = tesela;
+	const { geometries, creada, ...resto } = tesela;
 	return resto;
 }
 async function processPatches(idtimeout, objcells, dpcpromises, sesion) {
@@ -894,7 +905,7 @@ async function processPatches(idtimeout, objcells, dpcpromises, sesion) {
 					let misteselas = await Crafts.getCacheData(curl, sesion.infoTeselas);
 					// navego por las puris de objcache[curl]
 					for (let puri of objcache[curl]) {
-						if (Datos.teselas[puri].pending && misteselas[puri]) {
+						if (Datos.teselas[puri] && Datos.teselas[puri].pending && misteselas[puri]) {
 							// guardo datos (ya listos), conservando las geometrías que vinieron en patchesInBox
 							const geometries = Datos.teselas[puri].geometries;
 							Datos.teselas[puri] = misteselas[puri];
@@ -1422,5 +1433,54 @@ async function getPlotinfo(piri, ifn, logUrls) {
 		logUrls.cache++;
 }
 
-export { getUsesInfo, getCodesInfo, getTaxonsInfo, getProvincesInfo, discoverPatchesInCell, processPatches, 
+// dic-26: suelto de la memoria las teselas de las celdas menos usadas si hay más de MAX_TESELAS_MEMORIA (hasta dejar
+// 3/4); nunca las de las celdas de la vista (protegidas), las usadas hace poco, las pendientes ni las teselas pintadas
+function podarTeselas(protegidas) {
+	if (Sesion.descargando)
+		return;
+	let nteselas = Object.keys(Datos.teselas).length;
+	if (nteselas <= MAX_TESELAS_MEMORIA)
+		return;
+	console.time("Poda de teselas");
+	const objetivo = Math.floor(0.75 * MAX_TESELAS_MEMORIA);
+	const limite = Date.now() - USO_RECIENTE_MS;
+	// celdas que se pueden soltar, de la menos usada a la más
+	const candidatas = [];
+	for (const [et, uso] of usoCeldasTeselas) {
+		if (uso >= limite)
+			break; // el resto se ha usado después
+		if (!protegidas.has(et) && Array.isArray(Datos.celdasTeselas[et]))
+			candidatas.push(et);
+	}
+	let ncel = 0;
+	let nquitadas = 0;
+	// voy soltando celdas por tandas (una cuarta parte de las candidatas) hasta llegar al objetivo
+	const tanda = Math.max(1, Math.ceil(candidatas.length / 4));
+	while (nteselas > objetivo && ncel < candidatas.length) {
+		for (const et of candidatas.slice(ncel, ncel + tanda)) {
+			delete Datos.celdasTeselas[et];
+			usoCeldasTeselas.delete(et);
+		}
+		ncel = Math.min(candidatas.length, ncel + tanda);
+		// teselas que siguen en alguna celda o pintadas
+		const vivas = new Set(Object.keys(Sesion.tesPintadas));
+		for (const et in Datos.celdasTeselas) {
+			const turis = Datos.celdasTeselas[et];
+			if (Array.isArray(turis))
+				for (const turi of turis)
+					vivas.add(turi);
+		}
+		for (const turi of Object.keys(Datos.teselas)) {
+			if (!vivas.has(turi) && !(Datos.teselas[turi].creada >= limite)) {
+				delete Datos.teselas[turi];
+				nquitadas++;
+			}
+		}
+		nteselas = Object.keys(Datos.teselas).length;
+	}
+	console.info("Poda de teselas: #celdas soltadas: " + ncel + " #teselas soltadas: " + nquitadas + " #teselas en memoria: " + nteselas);
+	console.timeEnd("Poda de teselas");
+}
+
+export { podarTeselas, getUsesInfo, getCodesInfo, getTaxonsInfo, getProvincesInfo, discoverPatchesInCell, processPatches, 
 	discoverPlotsInCell, getPlotinfo, getAreaMinPintar, teselaVisibleEnZoom };

@@ -150,7 +150,9 @@ function prepararDescarga() {
 		else if (document.getElementById('XLSX').checked)
 			objdescarga.format = "XLSX";
 		// llamo a descargar los datos
-		descargarDatos(objdescarga);
+		// dic-26: mientras se descarga no se sueltan teselas de la memoria (la descarga usa sus celdas)
+		Sesion.descargando = (Sesion.descargando || 0) + 1;
+		descargarDatos(objdescarga).finally(() => { Sesion.descargando--; });
 	});
 }
 

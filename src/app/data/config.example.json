@@ -136,6 +136,8 @@
 	
 	// dic-26: máximo de entradas de la caché de datos del navegador (al arrancar se borran las más antiguas)
 	"maxCacheEntries": 20000,
+	// dic-26: máximo de teselas en memoria (por encima, se sueltan las de las celdas menos usadas fuera de la vista)
+	"maxPatchesInMemory": 60000,
 	"craftsCacheIndex": [
 		{ 
 			"pref": '/resources?id=',

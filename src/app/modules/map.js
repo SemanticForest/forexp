@@ -8,7 +8,7 @@ import bootstrap from "bootstrap/dist/js/bootstrap.bundle.min.js";
 import { Sesion, Datos, Layers, obtenerURL } from '../main.js';
 import { getLiteral} from './util.js';
 import { getGrid, getGridBounds } from './grid.js';
-import { discoverPatchesInCell, processPatches, discoverPlotsInCell, teselaVisibleEnZoom } from './dataManager.js';
+import { discoverPatchesInCell, processPatches, discoverPlotsInCell, teselaVisibleEnZoom, podarTeselas } from './dataManager.js';
 import { pintarProvincias, quitarProvincias } from './provinces.js';
 import { cargarMunis, quitarMunis } from './municipalities.js';
 import { pintarTeselas, quitarTeselas, popupTesela, realceTesela } from './patches.js';
@@ -256,6 +256,8 @@ async function actualizarMapa() {
 	
 	// array de promesas global
 	let promesas = [];
+	// celdas de teselas de la vista (dic-26: no se sueltan de la memoria)
+	const celdasVista = new Set();
 		
 	/* TODO: pinto
 	for (let x=grid.cellW; x<=grid.cellE; x++) {
@@ -314,6 +316,7 @@ async function actualizarMapa() {
 				};
 				// guardo objcelda
 				objceldas.push(objcelda);
+				celdasVista.add(objcelda.et);
 				// hago la petición para descubrir las teselas de la celda
 				dpcpromises.push( discoverPatchesInCell(objcelda, Sesion) );
 			}
@@ -549,6 +552,8 @@ async function actualizarMapa() {
 	// rutina fin actualización del mapa si no ha vencido el temporizador de actualización
 	if (idtimeout == Sesion.idTimeoutActualizar) {
 		finActualizarMapa();
+		// dic-26: si hay demasiadas teselas en memoria, suelto las de las celdas menos usadas
+		podarTeselas(celdasVista);
 		
 		// muestro tostada IFN2 (primera vez en la sesión)
 		if (tostadaIFN2pend && Sesion.estado.ifn === "ifn2") {		
