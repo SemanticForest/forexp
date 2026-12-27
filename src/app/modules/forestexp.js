@@ -174,6 +174,7 @@ const NOMBRES_INFO_PROVINCIA = {
 	volumeWithBarkM3: 'volumeWithBark',
 	volumeWithoutBarkM3: 'volumeWithoutBark',
 	volumeFirewoodM3: 'volumeFirewood',
+	annualIncrementM3: 'annualIncrement',	// dic-26
 	forestSurfaceHa: 'forestSurface'
 };
 function normalizarInfoSpeciesProvincia(infoSpecies) {

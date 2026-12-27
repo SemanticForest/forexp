@@ -373,6 +373,11 @@ function incluirContenidoBotonLayers() {
 	document.querySelectorAll('input[name="mapDetails"]').forEach(input => {
 		input.addEventListener('change', handleLayerChange);
 	});
+	// dic-26: lo habitual es elegir una sola cosa, así que el panel se cierra al elegir (con un momento para ver la marca)
+	document.querySelectorAll('#sel-layers input.micheckmapa').forEach(input => {
+		input.addEventListener('change', () => setTimeout(() =>
+			bootstrap.Collapse.getOrCreateInstance(document.getElementById('sel-layers'), { toggle: false }).hide(), 250));
+	});
 }
 
 // PANELES DE LA DERECHA (dic-26, fase 5): capas y parcelas flotan a la izquierda de su botón (forexp.css), con la altura

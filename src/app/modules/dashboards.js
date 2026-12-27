@@ -11,7 +11,7 @@ import { Sesion, Datos, Layers, obtenerURL, cargarURL } from '../main.js';
 import { getPlotinfo } from './dataManager.js';
 import { getIconoArbol } from './icons.js';
 import { getMoreSpecificTaxon, mostrarInfoTaxon, handlerNombreCientifico, getTaxonLabel } from './taxons.js';
-import { uriToLiteral, getLiteral, getDate, firstUppercase, configurarModal } from './util.js';
+import { uriToLiteral, getLiteral, getDate, firstUppercase, configurarModal, numFijo } from './util.js';
 import { initTimedEvent, setEventData, sendTimedEvent, sendEvent } from './events.js';
 
 
@@ -421,7 +421,7 @@ function renderDashboard(noTimedEvent) {
 				for (const ifnev of ifns) {
 					const ds = datasets[measure.id].find((el) => el.ifn === ifnev);
 					if (ds && ds.data[ind])
-						row.els.push(Number(ds.data[ind]).toFixed(measure.ndecs));
+						row.els.push(numFijo(ds.data[ind], measure.ndecs));
 					else
 						row.els.push('');
 				}
@@ -524,7 +524,7 @@ function renderDashboard(noTimedEvent) {
 		// cabecera
 		opl.tdchead.push('<th scope="col"></th>' );
 		for (const vdc of valoresDC)
-			opl.tdchead.push('<th scope="col"' + colspanifn + ' class="text-center">' + vdc + 'cm</th>' );
+			opl.tdchead.push('<th scope="col"' + colspanifn + ' class="text-center">' + vdc + ' cm</th>' );
 		if (ifns.length > 1) {
 			opl.haytdchead2 = true;
 			opl.tdchead2 = [];
@@ -547,7 +547,7 @@ function renderDashboard(noTimedEvent) {
 					for (const ifnev of ifns) {
 						row += '<td class="text-center">';
 						if (med[ifnev] && med[ifnev][vdc])
-							row += Number(med[ifnev][vdc]).toFixed(measure.ndecs);
+							row += numFijo(med[ifnev][vdc], measure.ndecs);
 						row += '</td>';
 					}
 				}
@@ -718,7 +718,7 @@ function renderDashboard(noTimedEvent) {
 			// altura
 			for (const ifnev of ifns) {
 				if (tree.popup[ifnev] && tree.popup[ifnev].heightM && tree.popup[ifnev].heightM > 0)
-					row.els.push(Number(getLiteral(tree.popup[ifnev].heightM)).toFixed(2));
+					row.els.push(numFijo(getLiteral(tree.popup[ifnev].heightM), 2));
 				else
 					row.els.push('');
 			}
@@ -729,7 +729,7 @@ function renderDashboard(noTimedEvent) {
 					const dbh1 = getLiteral(tree.popup[ifnev].dbh1mm);
 					const dbh2 = getLiteral(tree.popup[ifnev].dbh2mm);
 					if (dbh1 && dbh2) { // media aritmética
-						row.els.push((dbh1 + dbh2)/2);
+						row.els.push(numFijo((dbh1 + dbh2)/2, 1));
 						algo = true;
 					}
 				}
@@ -739,28 +739,28 @@ function renderDashboard(noTimedEvent) {
 			// área basimétrica
 			for (const ifnev of ifns) {
 				if (tree.popup[ifnev] && tree.popup[ifnev].basalAreaM2)
-					row.els.push(Number(getLiteral(tree.popup[ifnev].basalAreaM2)).toFixed(4));
+					row.els.push(numFijo(getLiteral(tree.popup[ifnev].basalAreaM2), 4));
 				else
 					row.els.push('');
 			}	
 			// volumen con corteza
 			for (const ifnev of ifns) {
 				if (tree.popup[ifnev] && tree.popup[ifnev].volumeWithBarkdm3)
-					row.els.push(Number(getLiteral(tree.popup[ifnev].volumeWithBarkdm3)).toFixed(2));
+					row.els.push(numFijo(getLiteral(tree.popup[ifnev].volumeWithBarkdm3), 2));
 				else
 					row.els.push('');
 			}			
 			// volumen sin corteza
 			for (const ifnev of ifns) {
 				if (tree.popup[ifnev] && tree.popup[ifnev].volumeWithoutBarkdm3)
-					row.els.push(Number(getLiteral(tree.popup[ifnev].volumeWithoutBarkdm3)).toFixed(2));
+					row.els.push(numFijo(getLiteral(tree.popup[ifnev].volumeWithoutBarkdm3), 2));
 				else
 					row.els.push('');
 			}
 			// volumen leña
 			for (const ifnev of ifns) {
 				if (tree.popup[ifnev] && tree.popup[ifnev].volumeFirewooddm3)
-					row.els.push(Number(getLiteral(tree.popup[ifnev].volumeFirewooddm3)).toFixed(2));
+					row.els.push(numFijo(getLiteral(tree.popup[ifnev].volumeFirewooddm3), 2));
 				else
 					row.els.push('');
 			}
@@ -1209,7 +1209,7 @@ function popupArbolExt(arbpopup, ifn) {
 		if (Object.keys(arbpopup).length > 1)
 			arbtemp.rows.push(row);
 		else
-			arbtemp.dataCapture = getLiteral(dict.dataCapture) + " " + row.els[0];
+			arbtemp.dataCapture = firstUppercase(getLiteral(dict.dataCapture)) + " " + row.els[0];
 	}
 	
 	// especie
@@ -1237,7 +1237,7 @@ function popupArbolExt(arbpopup, ifn) {
 	for (let ifnev in arbpopup) {
 		let alt = '';
 		if (arbpopup[ifnev].heightM && arbpopup[ifnev].heightM > 0) {
-			alt = Number(getLiteral(arbpopup[ifnev].heightM)).toFixed(2);
+			alt = numFijo(getLiteral(arbpopup[ifnev].heightM), 2);
 			hayalgo = true;
 		}
 		row.els.push(alt);
@@ -1256,7 +1256,7 @@ function popupArbolExt(arbpopup, ifn) {
 			const dbh1 = getLiteral(arbpopup[ifnev].dbh1mm);
 			const dbh2 = getLiteral(arbpopup[ifnev].dbh2mm);
 			if (dbh1 && dbh2) { // media aritmética
-				dbh = (dbh1 + dbh2)/2;
+				dbh = numFijo((dbh1 + dbh2)/2, 1);
 				hayalgo = true;
 			}		
 		}
@@ -1274,7 +1274,7 @@ function popupArbolExt(arbpopup, ifn) {
 	for (let ifnev in arbpopup) {
 		let expan = '';
 		if (arbpopup[ifnev].expan) {
-			expan = Number(getLiteral(arbpopup[ifnev].expan)).toFixed(4);
+			expan = numFijo(getLiteral(arbpopup[ifnev].expan), 4);
 			hayalgo = true;
 		}
 		row.els.push(expan);
@@ -1290,7 +1290,7 @@ function popupArbolExt(arbpopup, ifn) {
 	for (let ifnev in arbpopup) {
 		let ba = '';
 		if (arbpopup[ifnev].basalAreaM2) {
-			ba = Number(getLiteral(arbpopup[ifnev].basalAreaM2)).toFixed(4);
+			ba = numFijo(getLiteral(arbpopup[ifnev].basalAreaM2), 4);
 			hayalgo = true;
 		}
 		row.els.push(ba);
@@ -1306,7 +1306,7 @@ function popupArbolExt(arbpopup, ifn) {
 	for (let ifnev in arbpopup) {
 		let vol = '';
 		if (arbpopup[ifnev].volumeWithBarkdm3) {
-			vol = Number(getLiteral(arbpopup[ifnev].volumeWithBarkdm3)).toFixed(2);
+			vol = numFijo(getLiteral(arbpopup[ifnev].volumeWithBarkdm3), 2);
 			hayalgo = true;
 		}
 		row.els.push(vol);
@@ -1322,7 +1322,7 @@ function popupArbolExt(arbpopup, ifn) {
 	for (let ifnev in arbpopup) {
 		let vol = '';
 		if (arbpopup[ifnev].volumeWithoutBarkdm3) {
-			vol = Number(getLiteral(arbpopup[ifnev].volumeWithoutBarkdm3)).toFixed(2);
+			vol = numFijo(getLiteral(arbpopup[ifnev].volumeWithoutBarkdm3), 2);
 			hayalgo = true;
 		}
 		row.els.push(vol);
@@ -1338,7 +1338,7 @@ function popupArbolExt(arbpopup, ifn) {
 	for (let ifnev in arbpopup) {
 		let vol = '';
 		if (arbpopup[ifnev].volumeFirewooddm3) {
-			vol = Number(getLiteral(arbpopup[ifnev].volumeFirewooddm3)).toFixed(2);
+			vol = numFijo(getLiteral(arbpopup[ifnev].volumeFirewooddm3), 2);
 			hayalgo = true;
 		}
 		row.els.push(vol);
@@ -1354,7 +1354,7 @@ function popupArbolExt(arbpopup, ifn) {
 	for (let ifnev in arbpopup) {
 		let vol = '';
 		if (arbpopup[ifnev].volumeIncreasedm3) {
-			vol = Number(getLiteral(arbpopup[ifnev].volumeIncreasedm3)).toFixed(2);
+			vol = numFijo(getLiteral(arbpopup[ifnev].volumeIncreasedm3), 2);
 			hayalgo = true;
 		}
 		row.els.push(vol);

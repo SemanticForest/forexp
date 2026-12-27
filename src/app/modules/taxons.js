@@ -109,8 +109,18 @@ function sumPropInfoTaxon(infosar, prop, txuri) { // lo usaré sólo en provinci
 ////////////////////////////
 // HANDLER NOMBRE CIENTÍFICO
 function handlerNombreCientifico() {
+	ponerNombreCientifico(this.checked);
+	// y cargo la URL (para las páginas no mapa)
+	if (Sesion.estado.path !== "map") {		
+		// actualizo botón del mapa
+		document.getElementById("mapchecknomci").checked = Sesion.nomci;	
+		cargarURL();
+	}
+}
+// dic-26: nombres científicos o vulgares en el mapa (la vista de zona lo usa sin recargar su página)
+function ponerNombreCientifico(valor) {
 	// guardo valor (en memoria y en local storage para recordarlo entre sesiones)
-	Sesion.nomci = this.checked;
+	Sesion.nomci = valor;
 	localStorage.setItem('nomci', Sesion.nomci); // guardará "true" o "false"
 	
 	// 	nombres científicos o no
@@ -152,13 +162,6 @@ function handlerNombreCientifico() {
 	
 	// en provincias actualizo los popups
 	ajustarPopupsProvincias();
-	
-	// y cargo la URL (para las páginas no mapa)
-	if (Sesion.estado.path !== "map") {		
-		// actualizo botón del mapa
-		document.getElementById("mapchecknomci").checked = Sesion.nomci;	
-		cargarURL();
-	}
 }
 
 
@@ -904,7 +907,7 @@ function handlerAjustarFiltroTaxon() {
 		txobj[slid+'max'] = txfilt && txfilt[slid]? txfilt[slid].max : config.maxValuesPlot[slid];
 	}
 	// preparo cadenas
-	txobj.numbertreesHA = getLiteral(dict.numbertreesHA);
+	txobj.numbertreesHA = window.innerWidth < 600? getLiteral(dict.numbertreesHAmini) : getLiteral(dict.numbertreesHA);
 	txobj.basalareaM2HA = window.innerWidth < 600? getLiteral(dict.basalareaM2HAmini) : getLiteral(dict.basalareaM2HA);
 	txobj.volumewithbarkM3HA = window.innerWidth < 600? getLiteral(dict.volumewithbarkM3HAmini) : getLiteral(dict.volumewithbarkM3HA);
 	txobj.volumewithoutbarkM3HA = window.innerWidth < 600? getLiteral(dict.volumewithoutbarkM3HAmini) : getLiteral(dict.volumewithoutbarkM3HA);

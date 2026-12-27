@@ -600,7 +600,8 @@ function teselaVisibleEnZoom(tesela, zoom) {
 function getQueriesCeldaTeselas(cellX, cellY, zoom, mapa) {
 	const bounds = getCeldaBounds(cellX, cellY, zoom);
 	const qobjs = [];
-	for (const m of [mapa, config.mapaPortugal]) {
+	// (si el mapa es el de Portugal, una sola vez)
+	for (const m of new Set([mapa, config.mapaPortugal])) {
 		if (!m || !config.mapas[m])
 			continue;
 		const cfg = config.mapas[m];
@@ -795,10 +796,11 @@ async function processPatches(idtimeout, objcells, dpcpromises, sesion) {
 		return;
 
 	// obtengo las uris de todas las teselas, sin repetir (una tesela puede estar en varias celdas),
-	// salvo las que no llegan al área mínima para pintarse en este zoom (no se piden sus datos ni se pintan)
+	// salvo las que no llegan al área mínima para pintarse en este zoom (no se piden sus datos ni se pintan; dic-26: en el
+	// informe de zona, sesion.todasLasTeselas, se piden todas, porque cuentan en la superficie)
 	const zoomCeldas = objcells.length? objcells[0].zoom : Sesion.zoom;
 	const allturis = [...new Set(objcells.flatMap(objcell => Datos.celdasTeselas[objcell.et] || []))]
-		.filter(turi => teselaVisibleEnZoom(Datos.teselas[turi], zoomCeldas));
+		.filter(turi => sesion.todasLasTeselas || teselaVisibleEnZoom(Datos.teselas[turi], zoomCeldas));
 
 	// obtengo las teselas listas y las que no tengo datos
 	const { readyturis, pendturis } = allturis.reduce((acc, turi) => {

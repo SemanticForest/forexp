@@ -7,6 +7,7 @@ import Mustache from 'mustache';
 import { Sesion, Datos, Layers } from '../main.js';
 import { Mimapa } from './map.js';
 import { sumPropInfoTaxon, getTaxonLabel, correspondenciaTaxonMulti } from './taxons.js';
+import { filasPopup } from './filasExistencias.js';
 import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang, ESTILO_SATELITE, veloSatelite } from './util.js';
 import { GeoJSON, DomEvent } from 'leaflet';
 
@@ -143,10 +144,11 @@ function popupProvincia(feature) {
 	prtemp.source = feature.properties.isPortuguese? getLiteral(dict.sourceifnPT) 
 		: getLiteral(dict["source"+ifn]);
 	// incluyo tipo
-	prtemp.type = feature.properties.isPortuguese? getLiteral(dict.portugueseRegion) : getLiteral(dict.spanishProvince) ;
+	// dic-26: todas las líneas de la cabecera del popup empiezan con mayúscula
+	prtemp.type = firstUppercase(feature.properties.isPortuguese? getLiteral(dict.portugueseRegion) : getLiteral(dict.spanishProvince));
 	// dataCapture
 	if (prprops[ifn] && prprops[ifn].begins && prprops[ifn].ends) {
-		prtemp.dataCapture = getLiteral(dict.dataCapturefrom) + getDate(prprops[ifn].begins)
+		prtemp.dataCapture = firstUppercase(getLiteral(dict.dataCapturefrom)) + getDate(prprops[ifn].begins)
 				+ getLiteral(dict.dataCaptureto) + getDate(prprops[ifn].ends);
 	}
 	// encabezado (especies)
@@ -163,103 +165,49 @@ function popupProvincia(feature) {
 	// datos
 	prtemp.rows = [];	
 	
-	// datos de existencias
+	// datos de existencias y parcelas (dic-26): las mismas filas, en el mismo orden y con los mismos términos que en los municipios
+	// y las zonas (filasExistencias.js)
 	const infoSpecies = prprops[ifn]? prprops[ifn].infoSpecies : prprops.infoSpecies;
-	if (infoSpecies) {	
-		// convierto en array si hace falta para el análisis
-		const infosar = Array.isArray(infoSpecies)? infoSpecies : [infoSpecies];	
-		// preparo objetos para iterar
-		let objs = [];
-		objs.push( { "prop" : "numberTrees", "head" : getLiteral(dict.numbertrees) } );
-		objs.push( { "prop" : "basalArea", "head" : getLiteral(dict.basalareaM2) } );
-		objs.push( { "prop" : "volumeWithBark", "head" : getLiteral(dict.volumewithbarkM3) } );
-		if (!feature.properties.isPortuguese) {
-			objs.push( { "prop" : "volumeWithoutBark", "head" : getLiteral(dict.volumewithoutbarkM3) } );
-			objs.push( { "prop" : "volumeFirewood", "head" : getLiteral(dict.volumefirewoodM3) } );
+	const infosar = infoSpecies? (Array.isArray(infoSpecies)? infoSpecies : [infoSpecies]) : [];
+	const portugues = feature.properties.isPortuguese;
+	const PROPS = { pies: 'numberTrees', ab: 'basalArea', vcc: 'volumeWithBark', vsc: 'volumeWithoutBark', lenas: 'volumeFirewood',
+		crecimiento: 'annualIncrement', superficie: 'forestSurface' };
+	const suma = (prop, tx) => {
+		if (tx === null)
+			return sumPropInfoTaxon(infosar, prop, config.treeUri);
+		// CASO PORTUGUÉS: mapeo del IFN3 a otros inventarios
+		if (portugues && ifn !== "ifn3")
+			return correspondenciaTaxonMulti([tx], "ifn3").reduce((s, txpt) => s + sumPropInfoTaxon(infosar, prop, txpt), 0);
+		return sumPropInfoTaxon(infosar, prop, tx);
+	};
+	const valor = (id, tx) => {
+		if (id === 'parcelas') {
+			const p = prprops[ifn];
+			if (!p || !p.nallplots)
+				return undefined;
+			return tx === null? p.nallplots : (p.nplots && p.nplots[tx]) || 0;
 		}
-		if (!feature.properties.isPortuguese)// && ifn ==="ifn3")
-			// en el IFN3 y el IFN4 la superficie por especie es una estimación (dic-26): lo indico con un asterisco y su explicación
-			objs.push( { "prop" : "forestSurface", "head" : getLiteral(dict.forestSurfaceHa)
-				+ ((ifn === "ifn3" || ifn === "ifn4") && Sesion.taxones.length > 0?
-					' <span class="text-decoration-underline" style="cursor: help;" title="' + getLiteral(dict.forestSurfaceEstimate) + '">*</span>' : '') } );
-		// itero
-		for (let obj of objs) {
-			let row = {};
-			row.head = obj.head;
-			row.els = [];
-			// suma total (con redondeo)
-			let sumtotal = Math.round(sumPropInfoTaxon(infosar, obj.prop, config.treeUri));
-			// superficie forestal oficial de la provincia (forestSurfaceHa de ProvinceIfn2/3/4): es el total (en el IFN4, la
-			// suma de las especies, estimadas, queda algo por debajo; ver IFN4/INCIDENCIAS.md, secciones 9 y 14)
-			if (obj.prop === "forestSurface" && prprops[ifn] && prprops[ifn].forestSurfaceTotal)
-				sumtotal = Math.round(prprops[ifn].forestSurfaceTotal);
-			// sin superficie (p. ej. el IFN2 de las provincias sin total en la tabla 901): no pongo la fila
-			if (obj.prop === "forestSurface" && sumtotal == 0)
-				continue;
-			// taxones seleccionados (si los hay)
-			for (let tx of Sesion.taxones) {
-				// obtengo suma de la especies
-				let sumesp = Math.round(sumPropInfoTaxon(infosar, obj.prop, tx));
-				// CASO PORTUGUÉS: mapeo del IFN3 a otros inventarios
-				if (feature.properties.isPortuguese && ifn !== "ifn3") {
-					// obtengo array con los mapeos
-					const txpt = correspondenciaTaxonMulti( [tx], "ifn3");
-					// calculo suma
-					sumesp = 0;
-					for (const txptel of txpt)
-						sumesp += Math.round(sumPropInfoTaxon(infosar, obj.prop, txptel));				
-				}
-				if (sumesp != 0) {
-					const val = Number(sumesp).toLocaleString(getPreferredLang());
-					let valperc = '';
-					// pongo porcentaje
-					if (sumtotal > 0) {
-						const perc = 100 * sumesp / sumtotal;
-						valperc = ' (' + Number(perc.toFixed(1)).toLocaleString(getPreferredLang()) + '%)';				
-					}
-					row.els.push(val);
-					row.els.push(valperc);
-				}
-				else {
-					row.els.push( '' );
-					row.els.push( '' );
-				}
-			}
-			// todos los taxones
-			row.els.push( Number(sumtotal).toLocaleString(getPreferredLang()) );
-			// incluyo fila
-			prtemp.rows.push(row);	
-		}
-	}
-	// datos parcelas
-	if (prprops[ifn] && prprops[ifn].nallplots) {	
-		let row = {};
-		row.head = getLiteral(dict.plotsinv);
-		row.els = [];
-		// taxones seleccionados (si los hay)
-		for (let tx of Sesion.taxones) {
-			if (prprops[ifn].nplots && prprops[ifn].nplots[tx] 
-					&& prprops[ifn].nplots[tx] > 0) { // si hay parcelas...
-				const val = Number(prprops[ifn].nplots[tx]).toLocaleString(getPreferredLang());
-				let valperc = '';
-				// pongo porcentaje de parcelas de la especie
-				if (prprops[ifn].nallplots > 0) {
-					const perc = 100 * prprops[ifn].nplots[tx] / prprops[ifn].nallplots;
-					valperc = '(' + Number(perc.toFixed(1)).toLocaleString(getPreferredLang()) + '%)';
-				}
-				row.els.push(val);
-				row.els.push(valperc);
-			}
-			else {
-				row.els.push( '' );
-				row.els.push( '' );
-			}
-		}
-		// todas las especies
-		row.els.push( Number(prprops[ifn].nallplots).toLocaleString(getPreferredLang()) );
-		// incluyo fila
-		prtemp.rows.push(row);
-	}
+		if (!PROPS[id] || infosar.length == 0)
+			return undefined;
+		// regiones de Portugal: sólo pies, área basimétrica y volumen con corteza
+		if (portugues && !['pies', 'ab', 'vcc'].includes(id))
+			return undefined;
+		// superficie forestal oficial de la provincia (forestSurfaceHa de ProvinceIfn2/3/4): es el total (en el IFN4, la suma
+		// de las especies, estimadas, queda algo por debajo; ver IFN4/INCIDENCIAS.md, secciones 9 y 14)
+		if (id === 'superficie' && tx === null && prprops[ifn] && prprops[ifn].forestSurfaceTotal)
+			return prprops[ifn].forestSurfaceTotal;
+		const v = suma(PROPS[id], tx);
+		// sin ningún valor en la provincia no hay dato (p. ej. la superficie del IFN2 de las provincias sin total en la tabla 901)
+		if (tx === null && v == 0 && ['superficie', 'lenas', 'crecimiento'].includes(id))
+			return undefined;
+		return v;
+	};
+	// en el IFN3 y el IFN4 la superficie por especie es una estimación (dic-26): lo indico con un asterisco y su explicación
+	const cabeceras = {};
+	if ((ifn === "ifn3" || ifn === "ifn4") && Sesion.taxones.length > 0)
+		cabeceras.superficie = getLiteral(dict.forestSurfaceHa) + ' <span class="text-decoration-underline" style="cursor: help;" title="'
+			+ getLiteral(dict.forestSurfaceEstimate) + '">*</span>';
+	prtemp.rows = filasPopup(valor, Sesion.taxones, { cabeceras });
 	
 	// ¿no hay datos?
 	if (prtemp.rows.length == 0)

@@ -18,6 +18,7 @@
 import config from '../data/config.json';
 import dict from '../data/dictionary.json';
 import { provPopupTemplate } from '../data/htmlTemplates.js';
+import { filasPopup } from './filasExistencias.js';
 
 import Mustache from 'mustache';
 import { GeoJSON } from 'leaflet';
@@ -121,7 +122,7 @@ function cargarExistenciasMunis(ifn, taxon) {
 				for (const row of datos.results.bindings) {
 					const fila = {};
 					for (const k of ['forestAreaHa', 'numberTrees', 'basalAreaM2', 'volumeWithBarkM3', 'volumeWithoutBarkM3', 'annualIncrementM3',
-							'speciesAreaHa']) {
+							'speciesAreaHa', 'numberPlots']) {
 						const v = val(row, k);
 						if (v !== undefined)
 							fila[k] = Number(v);
@@ -370,40 +371,19 @@ function popupMuni(muni) {
 	temp.rows = [];
 	const total = existencias(muni, 'all');
 	if (total && total.forestAreaHa > 0) {
-		const filas = [
-			// con taxón, la superficie de ocupación estimada de sus especies (dic-26: speciesAreaHa, existencias_municipios.py)
-			{ prop: 'forestAreaHa', propTaxon: 'speciesAreaHa', head: getLiteral(dict.forestSurfaceHa) },
-			{ prop: 'numberTrees', head: getLiteral(dict.numbertrees) },
-			{ prop: 'piesHa', head: getLiteral(dict.numberTreesPerForestHa), decimales: 1 },
-			{ prop: 'basalAreaM2', head: getLiteral(dict.basalareaM2) },
-			{ prop: 'volumeWithBarkM3', head: getLiteral(dict.volumewithbarkM3) },
-			{ prop: 'volumeWithoutBarkM3', head: getLiteral(dict.volumewithoutbarkM3) },
-			{ prop: 'annualIncrementM3', head: getLiteral(dict.annualIncrementM3) },
-			{ prop: 'vccHa', head: getLiteral(dict.volumeWithBarkPerForestHa), decimales: 1 }
-		];
-		for (const f of filas) {
-			const valor = (ex) => f.prop === 'vccHa'? ex.volumeWithBarkM3 / total.forestAreaHa
-				: f.prop === 'piesHa'? ex.numberTrees / total.forestAreaHa : ex[f.prop];
-			const vtotal = valor(total);
-			if (vtotal === undefined || isNaN(vtotal)) // p. ej. el crecimiento en el IFN2
-				continue;
-			const redondeo = (v) => f.decimales? Math.round(v * 10) / 10 : Math.round(v);
-			const row = { head: f.head, els: [] };
-			for (const tx of Sesion.taxones) {
-				const ex = existencias(muni, tx);
-				const v = ex? (f.propTaxon? ex[f.propTaxon] : valor(ex)) : undefined;
-				if (v) {
-					row.els.push(formatear(redondeo(v)));
-					row.els.push(vtotal > 0? ' (' + formatear(Number((100 * v / vtotal).toFixed(1))) + '%)' : '');
-				}
-				else {
-					row.els.push('');
-					row.els.push('');
-				}
-			}
-			row.els.push(formatear(redondeo(vtotal)));
-			temp.rows.push(row);
-		}
+		// dic-26: las mismas filas, en el mismo orden y con los mismos términos que en las provincias y las zonas
+		// (filasExistencias.js); con taxón, la superficie es la de ocupación estimada de sus especies (speciesAreaHa)
+		const PROPS = { superficie: 'forestAreaHa', parcelas: 'numberPlots', pies: 'numberTrees', ab: 'basalAreaM2',
+			vcc: 'volumeWithBarkM3', vsc: 'volumeWithoutBarkM3', crecimiento: 'annualIncrementM3' };
+		const valor = (id, tx) => {
+			const ex = tx === null? total : existencias(muni, tx);
+			if (!PROPS[id])
+				return undefined;
+			if (!ex)
+				return tx === null? undefined : 0;
+			return id === 'superficie' && tx !== null? ex.speciesAreaHa : ex[PROPS[id]];
+		};
+		temp.rows = filasPopup(valor, Sesion.taxones);
 	}
 	else
 		temp.notabla = true;

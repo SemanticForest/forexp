@@ -8,7 +8,7 @@ import Mustache from 'mustache';
 import { Sesion, Datos, Layers } from '../main.js';
 import { Mimapa } from './map.js';
 import { correspondenciaTaxon, taxaMapa, getTaxonLabel, conjuntoExpuris, conjuntoCorrespondencia } from './taxons.js';
-import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang, applyPrefix, ESTILO_SATELITE, tramoTeselasSatelite } from './util.js';
+import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang, applyPrefix, ESTILO_SATELITE, tramoTeselasSatelite, cerrarPopupAbierto } from './util.js';
 import { GeoJSON } from 'leaflet';
 
 // TESELAS
@@ -313,17 +313,17 @@ function popupTesela(tesela) {
 		const cod = (prid.match(/^(?:L[23]-)?(\d{1,2})-\d/) || [])[1];
 		const fecha = (cod && fm.provincias && fm.provincias[cod.padStart(2, '0')]) || fm.todas;
 		if (fecha)
-			patchtemp.dataCapture = getLiteral(fm.tipo === 'publicacion'? dict.publishedIn : dict.dataCapture) + ' ' + fecha;
+			patchtemp.dataCapture = firstUppercase(getLiteral(fm.tipo === 'publicacion'? dict.publishedIn : dict.dataCapture)) + ' ' + fecha; // dic-26: todas las líneas de la cabecera del popup empiezan con mayúscula
 	}
 	
 	// obtengo etiqueta provincia y fecha toma de datos
 	if (tesela.province && Datos.provs[tesela.province]) {
 		// etiqueta
 		if (Datos.provs[tesela.province].label)
-			patchtemp.prov = getLiteral(dict.provinceof) + ' ' + getLiteral(Datos.provs[tesela.province].label);
+			patchtemp.prov = firstUppercase(getLiteral(dict.provinceof)) + ' ' + getLiteral(Datos.provs[tesela.province].label);
 	}
 	// área
-	patchtemp.area = getLiteral(dict.area)+": "+Number((tesela.area/10000).toFixed(2)).toLocaleString(getPreferredLang())+"ha";
+	patchtemp.area = getLiteral(dict.area)+": "+Number((tesela.area/10000).toFixed(2)).toLocaleString(getPreferredLang())+" ha";
 	
 	// uso del suelo
 	// 2021-07-19 reajuste uso del suelo
@@ -551,7 +551,7 @@ function pintarTeselas(turis) {
 	// actualizo color y popup de las que ya tienen datos
 	if (actualizar.length > 0) {
 		ajustarColorTeselas(actualizar, true);
-		ajustarPopupsTeselas(actualizar, true);
+		ponerPopupsTeselas(actualizar, true);
 	}
 	
 	if (teselas.length == 0)
@@ -599,7 +599,7 @@ function vaciarColaTeselas() {
 		capaCola.addData(trozo);
 		const pturis = trozo.map(t => t.properties.iri);
 		// pongo popups a pturis
-		ajustarPopupsTeselas(pturis, true);
+		ponerPopupsTeselas(pturis, true);
 		// mando al fondo las teselas nuevas, por debajo de parcelas y árboles (dic-26: sólo las nuevas; las ya pintadas
 		// siguen al fondo, y llevar al fondo toda la capa en cada lote recorría todas las teselas pintadas)
 		for (const turi of pturis)
@@ -652,7 +652,12 @@ function ajustarColorTeselas(turis, todas) { // todas o sólo monte
 	//console.timeEnd("ajustarColorTeselas");
 }
 
+// cambio de idioma, nombre científico o taxones: cierro el popup abierto y pongo los que falten
 function ajustarPopupsTeselas(turis, todas) {
+	cerrarPopupAbierto(Layers.tess);
+	ponerPopupsTeselas(turis, todas);
+}
+function ponerPopupsTeselas(turis, todas) {
 	// ajusto popup tesela a tesela (si son de monte, las del resto no cambian)
 	for (let turi of turis) {
 		// el DataManager precalcula si la tesela es forestal

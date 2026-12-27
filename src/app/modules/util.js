@@ -431,5 +431,16 @@ function veloSatelite(hayDatos, conTaxones) {
 	return conTaxones? ESTILO_SATELITE.veloTaxones : ESTILO_SATELITE.veloSinTaxones;
 }
 
-export { ESTILO_SATELITE, pesoMunisSatelite, veloSatelite, tramoTeselasSatelite, guardarColoresTaxonesSesion, leerColoresTaxonesSesion, string2loc, loc2string, getPreferredLang, getDate, getLiteral, uriToLiteral, firstUppercase, indexOfNormalized, 
+// dic-26: cierra el popup abierto de una capa. Los de teselas, parcelas y árboles se generan al abrirse; si cambia el idioma,
+// el nombre científico o los taxones seleccionados, el que está abierto quedaría desfasado (se hace como en provincias y municipios)
+function cerrarPopupAbierto(capa) {
+	capa?.eachLayer?.(l => { if (l.isPopupOpen?.()) l.closePopup(); });
+}
+
+// dic-26: número con un número fijo de decimales, en el formato del idioma (20,40 en español; 20.40 en inglés)
+function numFijo(v, decs) {
+	return Number(v).toLocaleString(getPreferredLang(), { minimumFractionDigits: decs, maximumFractionDigits: decs });
+}
+
+export { numFijo, cerrarPopupAbierto, ESTILO_SATELITE, pesoMunisSatelite, veloSatelite, tramoTeselasSatelite, guardarColoresTaxonesSesion, leerColoresTaxonesSesion, string2loc, loc2string, getPreferredLang, getDate, getLiteral, uriToLiteral, firstUppercase, indexOfNormalized, 
 	getAllSubclasses, expandPrefix, applyPrefix, getColor, getColorMix, configurarModal };

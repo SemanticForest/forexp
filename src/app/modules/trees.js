@@ -8,7 +8,7 @@ import { Sesion, Datos, Layers } from '../main.js';
 import { getMoreSpecificTaxon, getTaxonLabel } from './taxons.js';
 import { popupParcela, parcelaVisible, contenidoPopupParcela } from './plots.js';
 import { getIconoArbol } from './icons.js';
-import { getLiteral, getDate, applyPrefix, uriToLiteral, firstUppercase } from './util.js';
+import { getLiteral, getDate, applyPrefix, uriToLiteral, firstUppercase, cerrarPopupAbierto, numFijo } from './util.js';
 import { treePopupTemplate } from '../data/htmlTemplates.js';
 
 function ajustarColorArboles(puris) {
@@ -24,8 +24,10 @@ function ajustarColorArboles(puris) {
 	}
 }
 
-// dic-26: los popups de los círculos y los árboles se generan al abrirse (contenido como función): nada que regenerar
+// dic-26: los popups de los círculos y los árboles se generan al abrirse (contenido como función): nada que regenerar;
+// sólo cierro el popup abierto, que quedaría desfasado
 function ajustarPopupsArboles(puris) {
+	cerrarPopupAbierto(Layers.arbs);
 }
 
 // ÁRBOLES
@@ -157,7 +159,7 @@ function popupArbol(arb) {
 		if (ifnvers.length > 1)
 			arbtemp.rows.push(row);
 		else
-			arbtemp.dataCapture = getLiteral(dict.dataCapture) + " " + row.els[0];
+			arbtemp.dataCapture = firstUppercase(getLiteral(dict.dataCapture)) + " " + row.els[0]; // dic-26: todas las líneas de la cabecera del popup empiezan con mayúscula
 	}
 		
 	// especie
@@ -185,7 +187,7 @@ function popupArbol(arb) {
 	for (let ifnev of ifnvers) {
 		let alt = '';
 		if (arbvers[ifnev].heightM && arbvers[ifnev].heightM > 0) {
-			alt = Number(getLiteral(arbvers[ifnev].heightM)).toFixed(2) + "m";
+			alt = numFijo(getLiteral(arbvers[ifnev].heightM), 2) + ' m';
 			hayalgo = true;
 		}
 		row.els.push(alt);
@@ -204,7 +206,7 @@ function popupArbol(arb) {
 			const dbh1 = getLiteral(arbvers[ifnev].dbh1mm);
 			const dbh2 = getLiteral(arbvers[ifnev].dbh2mm);
 			if (dbh1 && dbh2) { // media aritmética
-				dbh = (dbh1 + dbh2)/2 + 'mm';
+				dbh = numFijo((dbh1 + dbh2)/2, 1) + ' mm';
 				hayalgo = true;
 			}		
 		}

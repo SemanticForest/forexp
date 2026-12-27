@@ -10,7 +10,7 @@ import { Sesion, Datos, Layers, Crafts } from '../main.js';
 import { Mimapa } from './map.js';
 import { sumMeasureTaxon, sumPropInfoTaxon, getTaxonLabel } from './taxons.js';
 import { asegurarNombresMunis, nombreMunicipio } from './municipalities.js';
-import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang, applyPrefix, ESTILO_SATELITE } from './util.js';
+import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang, applyPrefix, ESTILO_SATELITE, cerrarPopupAbierto } from './util.js';
 import { LatLng } from 'leaflet';
 import { val } from './forestexp.js';
 
@@ -319,8 +319,10 @@ function pintarParcelas(puris) {
 function contenidoPopupParcela(puri) {
 	return () => Datos.parcelas[puri]? popupParcela(Datos.parcelas[puri]) : '';
 }
-// ya no hace falta regenerar nada (se mantiene por quienes la llaman)
+// ya no hace falta regenerar nada; sólo cierro el popup abierto, que quedaría desfasado (cambio de idioma, nombre científico,
+// taxones o filtros)
 function ajustarPopupsParcelas(puris) {
+	cerrarPopupAbierto(Layers.parcs);
 }
 
 
@@ -338,7 +340,7 @@ function popupParcela(plot) {
 	if (plot.dataCapture) {
 		const dclab = getDate(plot.dataCapture);
 		if (dclab)	
-			parctemp.dataCapture = getLiteral(dict.dataCapture) + " " + dclab;
+			parctemp.dataCapture = firstUppercase(getLiteral(dict.dataCapture)) + " " + dclab; // dic-26: todas las líneas de la cabecera del popup empiezan con mayúscula
 	}
 	// otherInvs: inventarios con parcela enlazada; dic-26: el botón del dashboard abre la comparación con todos ellos
 	const otros = config.ifnVersions.filter(ifnev => ifnev !== plot.ifn && plot["plot" + ifnev]);
@@ -348,11 +350,11 @@ function popupParcela(plot) {
 		parctemp.otherInvs = getLiteral(dict.otherinvs) + ": " + otros.map(o => getLiteral(dict[o.toUpperCase()])).join(", ");
 	// municipio (su nombre se carga al pintar las parcelas; dic-26)
 	if (plot.muni && nombreMunicipio(plot.muni))
-		parctemp.muni = getLiteral(dict.municipalityof) + ' ' + nombreMunicipio(plot.muni);
+		parctemp.muni = firstUppercase(getLiteral(dict.municipalityof)) + ' ' + nombreMunicipio(plot.muni);
 	// provincia
 	if (plot.prov && Datos.provs[plot.prov]) {
 		if (Datos.provs[plot.prov].label)
-			parctemp.prov = getLiteral(dict.provinceof) + ' ' + getLiteral(Datos.provs[plot.prov].label);
+			parctemp.prov = firstUppercase(getLiteral(dict.provinceof)) + ' ' + getLiteral(Datos.provs[plot.prov].label);
 	}
 	// encabezado (especies)
 	parctemp.head = [];
