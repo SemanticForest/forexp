@@ -504,7 +504,7 @@ function updateHTMLtemplates() {
 			<br> \
 		{{/notreedata}} \
 		<div style="display: flex; justify-content: center;"> \
-			<button iri="{{{piri}}}" {{#ifn2}}ifn2="true"{{/ifn2}} {{#ifn3}}ifn3="true"{{/ifn3}} class="plot btn btn-sm btn-outline-success" type="button"><span class="bi bi-clipboard-data me-1" style="pointer-events: none;"></span>'+getLiteral(dict.showdashboard)+'</button> \
+			<button iri="{{{piri}}}" {{#ifn2}}ifn2="true"{{/ifn2}} {{#ifn3}}ifn3="true"{{/ifn3}} {{#ifn4}}ifn4="true"{{/ifn4}} class="plot btn btn-sm btn-outline-success" type="button"><span class="bi bi-clipboard-data me-1" style="pointer-events: none;"></span>'+getLiteral(dict.showdashboard)+'</button> \
 		</div> \
 	</div>';
 // <br><i>'+getLiteral(dict.clickzoomin)+'</i> \

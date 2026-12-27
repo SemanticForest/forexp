@@ -340,9 +340,10 @@ function popupParcela(plot) {
 		if (dclab)	
 			parctemp.dataCapture = getLiteral(dict.dataCapture) + " " + dclab;
 	}
-	// otherInvs: inventarios con parcela enlazada
-	// (no activo la comparación automática en el dashboard, a petición de los forestales)
+	// otherInvs: inventarios con parcela enlazada; dic-26: el botón del dashboard abre la comparación con todos ellos
 	const otros = config.ifnVersions.filter(ifnev => ifnev !== plot.ifn && plot["plot" + ifnev]);
+	for (const o of otros)
+		parctemp[o] = true;
 	if (otros.length > 0)
 		parctemp.otherInvs = getLiteral(dict.otherinvs) + ": " + otros.map(o => getLiteral(dict[o.toUpperCase()])).join(", ");
 	// municipio (su nombre se carga al pintar las parcelas; dic-26)

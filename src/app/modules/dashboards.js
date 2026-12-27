@@ -159,6 +159,14 @@ function renderDashboard(noTimedEvent) {
 			}
 		}
 	}
+	// dic-26: el popup del mapa pide la comparación con todos los inventarios enlazados; los que no son comparables se ven
+	// con su botón y salen de la URL
+	if (Object.keys(Sesion.estado.oifns).some(ev => !ifnsobj[ev])) {
+		for (const ev of Object.keys(Sesion.estado.oifns))
+			if (!ifnsobj[ev])
+				delete Sesion.estado.oifns[ev];
+		history.replaceState(Sesion.estado, "", obtenerURL());
+	}
 
 	// preparo objeto para el render
 	const opl = {
