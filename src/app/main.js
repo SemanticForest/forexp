@@ -267,11 +267,14 @@ async function inicializar() {
 							console.timeEnd("Carga de datos de provincias");
 							console.groupEnd();
 							
-							// escondo el modal (si no está mostrado pongo un listener para cerrarlo)							
+							// escondo el modal (si no está mostrado pongo un listener para cerrarlo)
+							// dic-26: el listener se quita en cuanto el modal se esconde; antes se quedaba puesto si el modal ya
+							// estaba mostrado y cerraba el siguiente que se abriera (el diálogo del informe de zona, al aparecer)
+							const elModal = document.getElementById('mimodal');
+							const alMostrarse = () => mimodal.hide();
+							elModal.addEventListener('shown.bs.modal', alMostrarse, { once: true });
+							elModal.addEventListener('hidden.bs.modal', () => elModal.removeEventListener('shown.bs.modal', alMostrarse), { once: true });
 							mimodal.hide();
-							document.getElementById('mimodal').addEventListener('shown.bs.modal', function () {
-      							mimodal.hide();
-   							}, { once: true });
    							
 							// cargo las provincias
 							cargarProvincias();
