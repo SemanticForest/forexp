@@ -156,6 +156,11 @@ function normalizarTesela(tesela, dato) {
 			infos = sps.filter(s => s && typeof s === 'object').map(s => ({ species: s.species,
 				percOccupation: s.percentage != null ? s.percentage : (s.occupancy || 0), devStage: etiquetaCodigo(s.standDevelopment) }));
 	}
+	// (dic-26) sólo los taxones que existen: el MFE50 pone en SP1-SP3 también los componentes no arbolados de los mosaicos (1500
+	// cultivo, 3400 prado, 3500 pastizal-matorral, 8000 matorral y 9000 herbazal en mosaico: «SP ARBOREAS» del diccionario de
+	// datos), que no son especies
+	if (Datos.taxones && Object.keys(Datos.taxones).length)
+		infos = infos.filter(is => is.species && Datos.taxones[is.species]);
 	if (infos.length > 0)
 		tesela.infoSpecies = infos;
 	// estrato del MCA
