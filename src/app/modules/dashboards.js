@@ -10,7 +10,7 @@ import Chart from 'chart.js/auto';
 import { Sesion, Datos, Layers, obtenerURL, cargarURL } from '../main.js';
 import { getPlotinfo } from './dataManager.js';
 import { getIconoArbol } from './icons.js';
-import { getMoreSpecificTaxon, mostrarInfoTaxon, handlerNombreCientifico, getTaxonLabel } from './taxons.js';
+import { getMoreSpecificTaxon, mostrarInfoTaxon, handlerNombreCientifico, getTaxonLabel, correspondenciaTaxon, correspondenciaTaxonMulti, abrirInfoTaxon, botonInfoTaxon } from './taxons.js';
 import { uriToLiteral, getLiteral, getDate, firstUppercase, configurarModal, numFijo } from './util.js';
 import { initTimedEvent, setEventData, sendTimedEvent, sendEvent } from './events.js';
 
@@ -19,8 +19,38 @@ import { initTimedEvent, setEventData, sendTimedEvent, sendEvent } from './event
 // el idioma o la parcela se rehace el HTML; sin esto, las instancias anteriores de Chart.js y de Leaflet se quedaban vivas)
 let graficasDash = [];
 let minimapaDash = null;
+// dic-26: especie común a los inventarios que se comparan, como en el informe de zona: el taxón del primero (las subespecies
+// del IFN4 o las especies de un grupo del IFN2 se juntan en él), con la etiqueta de su equivalente en el más reciente si hay
+// uno solo. Con un inventario, la especie tal cual
+function especieComun(sp, ifns) {
+	if (ifns.length < 2)
+		return sp;
+	const k = correspondenciaTaxon(sp, ifns[0]) || sp;
+	const rec = ifns[ifns.length - 1];
+	if (!k.startsWith(config.prefixes['tx' + rec])) {
+		const eq = correspondenciaTaxonMulti([ k ], rec);
+		if (eq.length === 1)
+			return eq[0];
+	}
+	return k;
+}
+// dic-26: aspecto común de las gráficas del Dashboard: la letra de la página, rejilla suave, barras redondeadas y no más anchas
+// de lo razonable (con una o dos especies ocupaban todo el ancho) y leyenda con cuadrados
+function estiloGraficas(opciones) {
+	const fuente = getComputedStyle(document.body).fontFamily;
+	Chart.defaults.font.family = fuente;
+	Chart.defaults.color = '#495057';
+	// (en los valores por defecto de las barras, para que valgan también al cambiar de medida, que cambia los datasets)
+	Object.assign(Chart.defaults.datasets.bar, { borderRadius: 3, maxBarThickness: 56 });
+	opciones.options.plugins.legend = Object.assign({ labels: { usePointStyle: true, pointStyle: 'rectRounded', boxHeight: 8 } },
+		opciones.options.plugins.legend || {});
+	for (const [k, eje] of Object.entries(opciones.options.scales || {}))
+		eje.grid = Object.assign(k === 'x'? { display: false } : { color: 'rgba(0, 0, 0, 0.06)' }, eje.grid || {});
+	opciones.options.scales = Object.assign({ x: { grid: { display: false } } }, opciones.options.scales || {});
+	return opciones;
+}
 function registrarGrafica(ctx, opciones) {
-	const g = new Chart(ctx, opciones);
+	const g = new Chart(ctx, estiloGraficas(opciones));
 	graficasDash.push(g);
 	return g;
 }
@@ -174,6 +204,14 @@ function renderDashboard(noTimedEvent) {
 		nomci: Sesion.nomci,
 		hayMapa: hayMapa
 	};
+	// título de la página (dic-26, como en el informe de zona): la parcela, su municipio y provincia, y su inventario
+	{
+		const pi = Datos.parcinfos[piri];
+		const muni = pi.municipality? getLiteral(pi.municipality) : null, prov = pi.province? getLiteral(pi.province) : null;
+		opl.titulo = getLiteral(dict.plot) + ' ' + uriToLiteral(piri, 'plot-');
+		opl.subtitulo = [ muni && prov && muni !== prov? muni + ' (' + prov + ')' : (muni || prov), getLiteral(dict[ifn.toUpperCase()]) ]
+			.filter(x => x).join(' · ');
+	}
 	
 	// CHECKBOX CON LAS EDICIONES
 	if (Object.keys(ifnsobj).length > 1)
@@ -316,6 +354,7 @@ function renderDashboard(noTimedEvent) {
 	
 	// extraigo datos del infoSpeciesStock
 	const species = [];
+	const iriEspecie = {};	// dic-26: etiqueta -> taxón (el de la especie común)
 	const measures = [	
 		{ 
 			id: "numberTreesHa",
@@ -326,19 +365,19 @@ function renderDashboard(noTimedEvent) {
 		{ 
 			id: "basalAreaM2byHa",
 			label: getLiteral(dict.basalareaM2HA),
-			unit: "m2/ha",
+			unit: "m²/ha",
 			ndecs: 2
 		},
 		{ 
 			id: "volumeWithBarkM3byHa",
 			label: getLiteral(dict.volumewithbarkM3HA),
-			unit: "m3/ha",
+			unit: "m³/ha",
 			ndecs: 2
 		},
 		{ 
 			id: "volumeWithoutBarkM3byHa",
 			label: getLiteral(dict.volumewithoutbarkM3HA),
-			unit: "m3/ha",
+			unit: "m³/ha",
 			ndecs: 2
 		}
 	];
@@ -362,7 +401,9 @@ function renderDashboard(noTimedEvent) {
 					ifnsobj[evifn].pinfo.infoSpeciesStock : [ ifnsobj[evifn].pinfo.infoSpeciesStock ];
 				for (const issel of iss) {
 					// etiqueta de especie
-					const splab = getTaxonLabel(issel.species, Sesion.nomci);
+					const spc = especieComun(issel.species, ifns);
+					const splab = getTaxonLabel(spc, Sesion.nomci);
+					iriEspecie[splab] = spc;
 					// si no está en el array, lo incluyo
 					if (!species.includes(splab))
 						species.push(splab);
@@ -400,7 +441,7 @@ function renderDashboard(noTimedEvent) {
 		opl.tisshead.push('<th scope="col"></th>' );
 		for (const sp of species) {
 			const splab = Sesion.nomci? '<i>' + sp + '</i>' : sp;
-			opl.tisshead.push('<th scope="col"' + colspanifn + ' class="text-center">' + splab + '</th>' );
+			opl.tisshead.push('<th scope="col"' + colspanifn + ' class="text-center">' + splab + botonInfoTaxon(iriEspecie[sp]) + '</th>' );
 		}
 		if (ifns.length > 1) {
 			opl.haytisshead2 = true;
@@ -444,7 +485,7 @@ function renderDashboard(noTimedEvent) {
 				// sólo tiene sentido si hay especie y clase diamétrica
 				if (isdcel.species && isdcel.diameterClass) {			
 					// etiqueta de especie
-					const splab = getTaxonLabel(isdcel.species, Sesion.nomci);
+					const splab = getTaxonLabel(especieComun(isdcel.species, ifns), Sesion.nomci);
 					// creo objeto de medidasDC de la especie si hace falta
 					if (!medidasDC[splab])
 						medidasDC[splab] = {};
@@ -487,7 +528,9 @@ function renderDashboard(noTimedEvent) {
 					const icolc = indcols[species.indexOf(splab)];
 					// preparo dataset por especie
 					const ds = {
-						label: evifnlab+'-'+splab,
+						label: splab + ' (' + evifnlab + ')',	// dic-26: «Pinus pinea (IFN2)»
+						ifnlab: evifnlab,
+						splab: splab,
 						unit: measure.unit,
 						data: [],
 						backgroundColor: config.colores[irowc][icolc],
@@ -541,7 +584,7 @@ function renderDashboard(noTimedEvent) {
 			for (const sp of species) {
 				const ind = species.indexOf(sp);
 				const splab = Sesion.nomci? '<i>' + sp + '</i>' : sp;
-				let row = '<tr><th scope="col">' + splab + '</th>';
+				let row = '<tr><th scope="col">' + splab + botonInfoTaxon(iriEspecie[sp]) + '</th>';
 				const med = (medidasDC[sp] && medidasDC[sp][measure.id]) || {}; // ref
 				for (const vdc of valoresDC) {
 					for (const ifnev of ifns) {
@@ -567,12 +610,9 @@ function renderDashboard(noTimedEvent) {
 		//opl.thead.push('<th scope="col">' + getLiteral(dict.tree) + '</th>' );
 		opl.thead.push('<th scope="col"' + colspanifn + ' class="text-center">' + getLiteral(dict.order) + '</th>' );
 		opl.thead.push('<th scope="col" class="text-center">' + getLiteral(dict.speciesmin) + '</th>' );
-		opl.thead.push('<th scope="col"' + colspanifn + ' class="text-center">' + getLiteral(dict.heightm) + '</th>' );
-		opl.thead.push('<th scope="col"' + colspanifn + ' class="text-center">' + getLiteral(dict.diametermm) + '</th>' );
-		opl.thead.push('<th scope="col"' + colspanifn + ' class="text-center">' + getLiteral(dict.basalareaTree) + '</th>' );
-		opl.thead.push('<th scope="col"' + colspanifn + ' class="text-center">' + getLiteral(dict.volumewithbarkTree) + '</th>' );
-		opl.thead.push('<th scope="col"' + colspanifn + ' class="text-center">' + getLiteral(dict.volumewithoutbarkTree) + '</th>' );
-		opl.thead.push('<th scope="col"' + colspanifn + ' class="text-center">' + getLiteral(dict.volumefirewoodTree) + '</th>' );
+		// (dic-26: cada medida, un grupo de columnas separado de los demás por una línea)
+		for (const k of [ 'heightm', 'diametermm', 'basalareaTree', 'volumewithbarkTree', 'volumewithoutbarkTree', 'volumefirewoodTree' ])
+			opl.thead.push('<th scope="col"' + colspanifn + ' class="text-center dash-grupo">' + getLiteral(dict[k]) + '</th>' );
 		if (ifns.length > 1) {
 			opl.haythead2 = true;
 			opl.thead2 = [];
@@ -581,8 +621,8 @@ function renderDashboard(noTimedEvent) {
 				opl.thead2.push('<th scope="col" class="text-center">' + ifnsobj[ifnev].ifnlab + '</th>' );
 			opl.thead2.push('<th scope="col"></th>');
 			for (let i=0; i<opl.thead.length - 2; i++) {
-				for (const ifnev of ifns)
-					opl.thead2.push('<th scope="col" class="text-center">' + ifnsobj[ifnev].ifnlab + '</th>' );
+				ifns.forEach((ifnev, j) =>
+					opl.thead2.push('<th scope="col" class="text-end' + (j == 0? ' dash-grupo' : '') + '">' + ifnsobj[ifnev].ifnlab + '</th>' ));
 			}
 		}
 		// preparo datos de árboles en una primera pasada (se utilizarán también en el mapa para los marcadores)
@@ -697,12 +737,13 @@ function renderDashboard(noTimedEvent) {
 					row.els.push('');
 			}	
 			// especie 
-			// (si cambia entre inventarios, cada etiqueta con sus inventarios: «Quercus ilex (IFN2, IFN3)<br>Quercus ilex subsp.
-			// ballota (IFN4)»; los inventarios con la misma etiqueta van juntos)
+			// (dic-26: la especie común a los inventarios, como en las tablas de especies; si de verdad cambia entre inventarios
+			// (de Pinus sylvestris a Pinus pinaster, no de Quercus ilex a su subespecie), cada etiqueta con sus inventarios:
+			// «Pinus sylvestris (IFN2, IFN3)<br>Pinus pinaster (IFN4)»; los inventarios con la misma especie van juntos)
 			const txlabs = []; // [{lab, ifnlabs}] en el orden de los inventarios
 			for (const ifnev of ifns) {
 				if (tree.popup[ifnev]) {
-					const txuri = getMoreSpecificTaxon(tree.popup[ifnev].species);
+					const txuri = especieComun(getMoreSpecificTaxon(tree.popup[ifnev].species), ifns);
 					const txlab = getTaxonLabel(txuri, Sesion.nomci, true);
 					const previa = txlabs.find(t => t.lab === txlab);
 					if (previa)
@@ -718,7 +759,7 @@ function renderDashboard(noTimedEvent) {
 			// altura
 			for (const ifnev of ifns) {
 				if (tree.popup[ifnev] && tree.popup[ifnev].heightM && tree.popup[ifnev].heightM > 0)
-					row.els.push(numFijo(getLiteral(tree.popup[ifnev].heightM), 2));
+					row.els.push(numFijo(getLiteral(tree.popup[ifnev].heightM), 1));
 				else
 					row.els.push('');
 			}
@@ -746,24 +787,29 @@ function renderDashboard(noTimedEvent) {
 			// volumen con corteza
 			for (const ifnev of ifns) {
 				if (tree.popup[ifnev] && tree.popup[ifnev].volumeWithBarkdm3)
-					row.els.push(numFijo(getLiteral(tree.popup[ifnev].volumeWithBarkdm3), 2));
+					row.els.push(numFijo(getLiteral(tree.popup[ifnev].volumeWithBarkdm3), 1));
 				else
 					row.els.push('');
 			}			
 			// volumen sin corteza
 			for (const ifnev of ifns) {
 				if (tree.popup[ifnev] && tree.popup[ifnev].volumeWithoutBarkdm3)
-					row.els.push(numFijo(getLiteral(tree.popup[ifnev].volumeWithoutBarkdm3), 2));
+					row.els.push(numFijo(getLiteral(tree.popup[ifnev].volumeWithoutBarkdm3), 1));
 				else
 					row.els.push('');
 			}
 			// volumen leña
 			for (const ifnev of ifns) {
 				if (tree.popup[ifnev] && tree.popup[ifnev].volumeFirewooddm3)
-					row.els.push(numFijo(getLiteral(tree.popup[ifnev].volumeFirewooddm3), 2));
+					row.els.push(numFijo(getLiteral(tree.popup[ifnev].volumeFirewooddm3), 1));
 				else
 					row.els.push('');
 			}
+			// (dic-26) cada celda con su alineación: el orden centrado, la especie a la izquierda y las medidas a la derecha, con
+			// la primera columna de cada medida separada de la anterior
+			const nifns = ifns.length;
+			row.els = row.els.map((v, i) => ({ v: v ?? '',
+				c: i < nifns? 'text-center' : i === nifns? 'text-start dash-especie' : 'text-end' + ((i - nifns - 1) % nifns === 0? ' dash-grupo' : '') }));
 			// incluyo fila árbol
 			opl.trows.push(row);
 		}
@@ -786,6 +832,11 @@ function renderDashboard(noTimedEvent) {
 	
 	// handler botón volver
 	document.querySelector('.goBack').addEventListener('click', goBack);
+	// información de una especie (dic-26)
+	document.getElementById('mipagina').querySelectorAll('.boton-info-taxon').forEach(b => b.addEventListener('click', e => {
+		e.stopPropagation();
+		abrirInfoTaxon(b.getAttribute('turi'));
+	}));
 
 	// handler de la versión del ifn de la parcela	
 	document.querySelectorAll('.check-ifn-dash').forEach(function(radio) {
@@ -865,10 +916,9 @@ function renderDashboard(noTimedEvent) {
 			row.addEventListener('click', function() {
     			// recupero el índice
     			const ind = this.getAttribute('ind');
-    			// muestro el popup correspondiente
+    			// scroll al mapa (dic-26: entero a la vista, y luego el popup, que Leaflet sitúa dentro del mapa)
+    			document.getElementById('mapaparcela').scrollIntoView({ behavior: 'smooth', block: 'center' });
     			treemarkers[ind].openPopup();
-    			// scroll al mapa
-    			document.getElementById('mapaparcela').scrollIntoView({ behavior: 'smooth', block: 'start' });
     		});
 		});		
 	}
@@ -982,11 +1032,10 @@ function renderDashboard(noTimedEvent) {
 					tooltip: {
 						callbacks: {
 							title: function(tooltipItems) { 
-								return tooltipItems[0].label + ' - ' +  tooltipItems[0].dataset.label.split('-')[1]; 
+								return tooltipItems[0].label + ' · ' + tooltipItems[0].dataset.splab; 
 							},
 							label: function(tooltipItem) {
-								//console.log(tooltipItem);							
-								return tooltipItem.dataset.label.split('-')[0] + ': ' + tooltipItem.formattedValue + ' ' + tooltipItem.dataset.unit; //+ ' m3/ha';
+								return tooltipItem.dataset.ifnlab + ': ' + tooltipItem.formattedValue + ' ' + tooltipItem.dataset.unit;
 							}
 						}
 					}
@@ -1162,14 +1211,15 @@ function popupArbolExt(arbpopup, ifn) {
 	
 	// encabezado (versiones IFN)
 	arbtemp.head = [];
-	arbtemp.head.push('<th scope="col">'+getLiteral(dict.source)+'</th>');
+	arbtemp.head.push('<th scope="col"></th>');
 
 	// datos de la tabla
 	arbtemp.rows = [];
 	
 	// incluyo fila fuente (encabezado)
 	for (let ifnev in arbpopup)
-		arbtemp.head.push( '<th scope="col" class="text-end">' + getLiteral(dict["url"+ifnev]) + '</th>' );
+		arbtemp.head.push( '<th scope="col" class="text-end text-nowrap"><span class="d-inline-block rounded-1 me-1 align-baseline" style="width: 0.7em; height: 0.7em; background: '
+			+ config.colores[Sesion.colifnind[ifnev]][6] + ';"></span>' + getLiteral(dict["url"+ifnev]) + '</th>' );
 	// si sólo hay datos de una versión no pongo tabla
 	if (Object.keys(arbpopup).length == 1)
 		arbtemp.notabla = true;
@@ -1237,7 +1287,7 @@ function popupArbolExt(arbpopup, ifn) {
 	for (let ifnev in arbpopup) {
 		let alt = '';
 		if (arbpopup[ifnev].heightM && arbpopup[ifnev].heightM > 0) {
-			alt = numFijo(getLiteral(arbpopup[ifnev].heightM), 2);
+			alt = numFijo(getLiteral(arbpopup[ifnev].heightM), 1);
 			hayalgo = true;
 		}
 		row.els.push(alt);
@@ -1306,7 +1356,7 @@ function popupArbolExt(arbpopup, ifn) {
 	for (let ifnev in arbpopup) {
 		let vol = '';
 		if (arbpopup[ifnev].volumeWithBarkdm3) {
-			vol = numFijo(getLiteral(arbpopup[ifnev].volumeWithBarkdm3), 2);
+			vol = numFijo(getLiteral(arbpopup[ifnev].volumeWithBarkdm3), 1);
 			hayalgo = true;
 		}
 		row.els.push(vol);
@@ -1322,7 +1372,7 @@ function popupArbolExt(arbpopup, ifn) {
 	for (let ifnev in arbpopup) {
 		let vol = '';
 		if (arbpopup[ifnev].volumeWithoutBarkdm3) {
-			vol = numFijo(getLiteral(arbpopup[ifnev].volumeWithoutBarkdm3), 2);
+			vol = numFijo(getLiteral(arbpopup[ifnev].volumeWithoutBarkdm3), 1);
 			hayalgo = true;
 		}
 		row.els.push(vol);
@@ -1338,7 +1388,7 @@ function popupArbolExt(arbpopup, ifn) {
 	for (let ifnev in arbpopup) {
 		let vol = '';
 		if (arbpopup[ifnev].volumeFirewooddm3) {
-			vol = numFijo(getLiteral(arbpopup[ifnev].volumeFirewooddm3), 2);
+			vol = numFijo(getLiteral(arbpopup[ifnev].volumeFirewooddm3), 1);
 			hayalgo = true;
 		}
 		row.els.push(vol);
@@ -1354,7 +1404,7 @@ function popupArbolExt(arbpopup, ifn) {
 	for (let ifnev in arbpopup) {
 		let vol = '';
 		if (arbpopup[ifnev].volumeIncreasedm3) {
-			vol = numFijo(getLiteral(arbpopup[ifnev].volumeIncreasedm3), 2);
+			vol = numFijo(getLiteral(arbpopup[ifnev].volumeIncreasedm3), 1);
 			hayalgo = true;
 		}
 		row.els.push(vol);

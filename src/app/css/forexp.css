@@ -214,3 +214,26 @@ estén por debajo del card de .mitarjeta*/
   white-space: nowrap;
 }
 
+/* dic-26: cabecera común del informe de zona y del Dashboard de parcelas (navbarTemplate): un tono verde muy suave, con el
+   ancho del contenido, navegación a la izquierda y ajustes a la derecha */
+.fe-navbar { background-color: #f3f8ef; border-bottom: 1px solid #dbe7d2; padding-top: 0.35rem; padding-bottom: 0.35rem; }
+.fe-navbar .navbar-brand { padding: 0; }
+.fe-navbar .nav-link { color: #3d4a3d; }
+.fe-navbar .nav-link:hover, .fe-navbar .nav-link:focus-visible { color: #146c43; }
+.fe-navbar .form-check-label { color: #3d4a3d; cursor: pointer; }
+.fe-navbar .form-check-input { cursor: pointer; }
+/* título de página (informe de zona y Dashboard de parcelas) */
+.fe-titulo-pagina h2, .zona h2 { font-size: 1.75rem; font-weight: 600; }
+/* dic-26: tabla de pies del Dashboard de parcelas: cifras alineadas, cabecera fija al desplazarse y medidas separadas */
+.dash-tabla-pies { font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.dash-tabla-pies td, .dash-tabla-pies th { white-space: nowrap; padding-left: 0.4rem; padding-right: 0.4rem; vertical-align: middle; }
+.dash-tabla-pies .dash-grupo { border-left: 1px solid var(--bs-border-color); }
+.dash-tabla-pies thead { position: sticky; top: 0; z-index: 1; }
+.dash-tabla-pies thead th { background: var(--bs-body-bg); }
+#tablaArboles { max-height: 70vh; overflow: auto; }
+.dash-tabla-pies tbody tr { cursor: pointer; }
+/* dic-26: popup de pie del Dashboard con varios inventarios */
+.popup-pie { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.popup-pie th[scope=row] { font-weight: 500; color: var(--bs-secondary-color); white-space: nowrap; }
+.popup-pie thead th { border-bottom: 1px solid var(--bs-border-color); }
+.popup-pie td, .popup-pie th { padding: 0.15rem 0.4rem; }

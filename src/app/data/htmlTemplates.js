@@ -524,7 +524,8 @@ function updateHTMLtemplates() {
 			</div> \
 		{{/notabla}} \
 		{{^notabla}} \
-			<table class="table table-borderless table-sm m-0"> \
+			<div class="fw-semibold mb-1">{{tree}}</div> \
+			<table class="table table-borderless table-sm m-0 popup-pie"> \
 				<thead> \
 					<tr> \
 						{{#head}} \
@@ -985,52 +986,58 @@ function updateHTMLtemplates() {
 	</div>';
 	
 	
+	// dic-26: cabecera común de las páginas que no son el mapa (informe de zona y Dashboard de parcelas): clara, con el ancho
+	// del contenido, la navegación a la izquierda y los ajustes (nombres científicos, idioma) a la derecha
 	navbarTemplate = 
-	'<nav class="navbar navbar-expand-md" style="background-color: #DCEDC8;"> \
-		<div class="container-fluid"> \
-			<a class="navbar-brand d-none d-md-block" href="#"> \
-				<img src="' + urlLogo + '" alt="Forest Explorer" height="40"> \
+	'<nav class="navbar navbar-expand-md fe-navbar"> \
+		<div class="container-xl"> \
+			<a class="navbar-brand me-3" href="#"> \
+				<img src="' + urlLogo + '" alt="Forest Explorer" height="36"> \
 			</a> \
 			<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation"> \
 				<span class="navbar-toggler-icon"></span> \
 			</button> \
 			<div class="collapse navbar-collapse" id="navbarNav"> \
-				<ul class="navbar-nav"> \
+				<ul class="navbar-nav me-auto"> \
 					<li class="nav-item"> \
 						<a class="nav-link home" href="#">'+getLiteral(dict.ttHome)+'</a> \
 					</li> \
 					<li class="nav-item"> \
 						<a class="nav-link map" href="#">'+getLiteral(dict.map)+'</a> \
 					</li> \
-					<li class="nav-item dropdown"> \
-						<a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">'
+				</ul> \
+				<div class="d-flex flex-wrap align-items-center gap-3 py-2 py-md-0"> \
+					<div class="form-check form-switch mb-0" title="'+getLiteral(dict.nomci)+'"> \
+						<input id="plotchecknomci" class="form-check-input nomci" type="checkbox" role="switch" autocomplete="off" {{#nomci}}checked{{/nomci}}> \
+						<label id="bot_plotnomci" class="form-check-label small text-nowrap" for="plotchecknomci">'+getLiteral(dict.nomci)+'</label> \
+					</div> \
+					<div class="dropdown"> \
+						<a class="nav-link dropdown-toggle small" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">'
 							+getLiteral(dict.flaglang)+'</a> \
-						<ul class="dropdown-menu"> \
+						<ul class="dropdown-menu dropdown-menu-end"> \
 							<li><a class="dropdown-item lang" tag="en" href="#">🇬🇧 EN</a></li> \
 							<li><a class="dropdown-item lang" tag="es" href="#">🇪🇸 ES</a></li> \
 							<li><a class="dropdown-item lang" tag="pt" href="#">🇵🇹 PT</a></li> \
-						    <li><hr class="dropdown-divider"></li> \
+							<li><hr class="dropdown-divider"></li> \
 							<li><a class="dropdown-item cookies" href="#">'+getLiteral(dict.cookieSettings)+'</a></li> \
 						</ul> \
-					</li> \
-					<li class="nav-item"> \
-						<input id="plotchecknomci" type="checkbox" class="btn-check nomci" id="btn-check" autocomplete="off" {{#nomci}}checked{{/nomci}} > \
-						<label id="bot_plotnomci" title="'+getLiteral(dict.nomci)+'" class="btn btn-outline-secondary" for="plotchecknomci"><i class="bi bi-mortarboard-fill"></i></label> \
-					</li> \
-				</ul> \
+					</div> \
+				</div> \
 			</div> \
-			<a class="navbar-brand d-block d-md-none mx-auto" href="#"> \
-				<img src="' + urlLogo + '" alt="Forest Explorer" height="28"> \
-			</a> \
 		</div> \
 	</nav>';
 
 					
 	plotDashboardTemplate = navbarTemplate +
-	'<div class="container pb-4"> \
+	'<div class="container-xl pb-4"> \
 		<div class="container-fluid"> \
-			<div class="d-flex justify-content-center align-items-center mt-2 {{^ifnchecks}}d-none{{/ifnchecks}}"> \
-				<div class="btn-group ifncheckplot" role="group" aria-label="'+getLiteral(dict.ifnversion)+'" title="'+getLiteral(dict.ifnversion)+'"> \
+			<div class="row justify-content-lg-center"><div class="col-lg-9 px-0"> \
+			<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mt-3 mb-2 fe-titulo-pagina"> \
+				<div> \
+					<h2 class="mb-0">{{titulo}}</h2> \
+					<p class="text-body-secondary mb-0">{{subtitulo}}</p> \
+				</div> \
+				<div class="btn-group btn-group-sm ifncheckplot {{^ifnchecks}}d-none{{/ifnchecks}}" role="group" aria-label="'+getLiteral(dict.ifnversion)+'" title="'+getLiteral(dict.ifnversion)+'"> \
 					{{#ifnchecks}} \
 						{{#.}} \
 							<input type="checkbox" class="btn-check check-ifn-dash" name="ifncheckplot" ifn="{{ifn}}" id="checkplot-{{ifn}}" autocomplete="off" {{#checked}}checked{{/checked}}> \
@@ -1039,7 +1046,8 @@ function updateHTMLtemplates() {
 					{{/ifnchecks}} \
 				</div> \
 			</div> \
-			<div class="row justify-content-lg-center mt-2 p-0"> \
+			</div></div> \
+			<div class="row justify-content-lg-center p-0"> \
 				<div class="col-lg-9 p-0"> \
 					<div class="card p-0"> \
 						<div class="card-header p-0 m-0"> \
@@ -1082,13 +1090,13 @@ function updateHTMLtemplates() {
 				<div class="col-lg-9 py-4 px-0"> \
 					<!-- TABLA árboles --> \
 					{{#hayMapa}} \
-					<div class="dropdown d-flex justify-content-between"> \
-						<h5>'+getLiteral(dict.treeData)+'</h5> \
-						<button id="botonTablaArboles" class="btn btn-secondary" type="button" data-bs-toggle="collapse" \
+					<div class="dropdown d-flex justify-content-between align-items-center gap-2 mb-2"> \
+						<h5 class="mb-0">'+getLiteral(dict.treeData)+'</h5> \
+						<button id="botonTablaArboles" class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" \
 							data-bs-target="#tablaArboles" aria-expanded="false" aria-controls="tablaArboles">'+getLiteral(dict.show)+'</button> \
 					</div> \
 					<div id="tablaArboles" class="collapse table-responsive"> \
-						<table class="table table-sm table-striped table-hover m-0"> \
+						<table class="table table-sm table-striped table-hover m-0 dash-tabla-pies"> \
 							<thead> \
 								<tr> \
 									{{#thead}} \
@@ -1108,7 +1116,7 @@ function updateHTMLtemplates() {
 									<tr ind="{{ind}}"> \
 										<!--th scope="row">{{{head}}}</th--> \
 										{{#els}} \
-											<td class="text-center">{{{.}}}</td> \
+											<td class="{{c}}">{{{v}}}</td> \
 										{{/els}} \
 									</tr> \
 								{{/trows}} \
@@ -1119,11 +1127,11 @@ function updateHTMLtemplates() {
 					<!-- CANVAS infoSpeciesStock --> \
 					{{#hayISS}} \
 						{{#hayMapa}} \
-						<hr> \
+						<hr class="my-4"> \
 						{{/hayMapa}} \
-						<div class="dropdown d-flex justify-content-between"> \
-							<h5>'+getLiteral(dict.stockSpeciesInfo)+'</h5> \
-							<button id="botonISS" class="btn btn-secondary" type="button" data-bs-toggle="collapse" \
+						<div class="dropdown d-flex justify-content-between align-items-center gap-2 mb-2"> \
+							<h5 class="mb-0">'+getLiteral(dict.stockSpeciesInfo)+'</h5> \
+							<button id="botonISS" class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" \
 								data-bs-target="#divISS" aria-expanded="true" aria-controls="divISS">'+getLiteral(dict.hide)+'</button> \
 						</div> \
 						<div id="divISS" class="collapse show mt-2"> \
@@ -1134,7 +1142,7 @@ function updateHTMLtemplates() {
 									<input type="radio" class="btn-check table" name="radioISS" id="radioISS-table" autocomplete="off"> \
 									<label class="btn btn-outline-secondary" for="radioISS-table"><i class="bi bi-table"></i></label> \
 								</div> \
-								<button id="botonInfoSpeciesStock" class="btn btn-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">'+getLiteral(dict.treedensity)+'</button> \
+								<button id="botonInfoSpeciesStock" class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">'+getLiteral(dict.treedensity)+'</button> \
 								<ul class="dropdown-menu"> \
 									<li><a class="dropdown-item isstock" ind="0" href="#">'+getLiteral(dict.treedensity)+'</a></li> \
 									<li><a class="dropdown-item isstock" ind="1" href="#">'+getLiteral(dict.basalarea)+'</a></li> \
@@ -1177,11 +1185,11 @@ function updateHTMLtemplates() {
 					<!-- CANVAS infoSpeciesDC --> \
 					{{#hayDC}} \
 						{{#hayISS}} \
-						<hr> \
+						<hr class="my-4"> \
 						{{/hayISS}} \
-						<div class="dropdown d-flex justify-content-between"> \
-							<h5>'+getLiteral(dict.dcSpeciesInfo)+'</h5> \
-							<button id="botonDC" class="btn btn-secondary" type="button" data-bs-toggle="collapse" \
+						<div class="dropdown d-flex justify-content-between align-items-center gap-2 mb-2"> \
+							<h5 class="mb-0">'+getLiteral(dict.dcSpeciesInfo)+'</h5> \
+							<button id="botonDC" class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" \
 								data-bs-target="#divDC" aria-expanded="true" aria-controls="divDC">'+getLiteral(dict.hide)+'</button> \
 						</div> \
 						<div id="divDC" class="collapse show mt-2"> \
@@ -1192,7 +1200,7 @@ function updateHTMLtemplates() {
 									<input type="radio" class="btn-check table" name="radioDC" id="radioDC-table" autocomplete="off"> \
 									<label class="btn btn-outline-secondary" for="radioDC-table"><i class="bi bi-table"></i></label> \
 								</div> \
-								<button id="botonMedidaDC" ind="0" class="btn btn-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">'+getLiteral(dict.treedensity)+'</button> \
+								<button id="botonMedidaDC" ind="0" class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">'+getLiteral(dict.treedensity)+'</button> \
 								<ul class="dropdown-menu"> \
 									<li><a class="dropdown-item idcmed" ind="0" href="#">'+getLiteral(dict.treedensity)+'</a></li> \
 									<li><a class="dropdown-item idcmed" ind="1" href="#">'+getLiteral(dict.basalarea)+'</a></li> \

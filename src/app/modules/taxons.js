@@ -348,11 +348,22 @@ function visualizarFiltrosTaxon() {
 	});
 }
 function mostrarInfoTaxon() {
-	// obtengo uri del taxón
-	const turi = this.getAttribute("turi");
-
+	abrirInfoTaxon(this.getAttribute("turi"));
+}
+// dic-26: el modal de información de un taxón, también desde el informe de zona y el Dashboard de parcelas
+const hayInfoTaxon = (turi) => !!(Datos.taxones[turi] && (Datos.taxones[turi].wikidata || Datos.taxones[turi].extract
+	|| (Datos.taxones[turi].images && Datos.taxones[turi].images.length)));
+function botonInfoTaxon(turi) {
+	if (!hayInfoTaxon(turi))
+		return '';
+	return '<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline lh-1 boton-info-taxon text-body-secondary" turi="' + turi
+		+ '" title="' + getLiteral(dict.taxonInfo) + '" aria-label="' + getLiteral(dict.taxonInfo) + '"><i class="bi bi-info-circle"></i></button>';
+}
+function abrirInfoTaxon(turi) {
 	// objeto taxón
 	const taxon = Datos.taxones[turi];
+	if (!taxon)
+		return;
 	// preparo objeto del popover
 	let popobj = {};
 	
@@ -393,7 +404,7 @@ function mostrarInfoTaxon() {
 		popobj.gbifPage = taxon.wikidata.gbifPage;*/	
 	
 	// imagen
-	if (taxon.images.length > 0) {
+	if (taxon.images && taxon.images.length > 0) {
 		popobj.hayimagen = true;
 		if (taxon.images.length == 1)
 			popobj.image = taxon.images[0];
@@ -1121,4 +1132,5 @@ function getTaxonLabel(turi, nomci, incluiri) {
 }
 
 export { conjuntoExpuris, conjuntoCorrespondencia, getMoreSpecificTaxon, sumMeasureTaxon, sumPropInfoTaxon, handlerNombreCientifico, handlerFiltrarTaxon, handlerAjustarFiltroTaxon,
-	visualizarFiltrosTaxon, correspondenciaTaxon, correspondenciaTaxonMulti, correspondenciasExpuris, taxaMapa, mostrarInfoTaxon, getTaxonLabel };
+	visualizarFiltrosTaxon, correspondenciaTaxon, correspondenciaTaxonMulti, correspondenciasExpuris, taxaMapa, mostrarInfoTaxon, getTaxonLabel,
+	abrirInfoTaxon, botonInfoTaxon };
