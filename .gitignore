@@ -18,3 +18,6 @@ config.json
 
 # token de CRAFTS para el proxy de desarrollo (.proxyrc.js)
 .crafts-token
+
+# perfiles de rendimiento (Firefox Profiler)
+perfiles/

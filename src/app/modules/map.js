@@ -23,10 +23,12 @@ import { initMapEvent, sendTimedEvent, sendMapTimeoutEvent, setEventData } from 
 // Leaflet sube o baja un nivel entero con cualquier desplazamiento de la rueda, por pequeño que sea (con zoomSnap 1 redondea
 // hacia arriba), y la superficie táctil del Magic Mouse o de un trackpad da desplazamientos pequeños y continuos, con inercia: un
 // roce sin querer cambiaba el zoom, y un gesto, varios niveles. Con estos dispositivos, cada gesto (eventos seguidos, sin pausas
-// de más de PAUSA_GESTO_MS) cambia como mucho un nivel, y sólo si se desplaza al menos UMBRAL_GESTO_PX; la rueda de un ratón de
-// siempre (pasos de 120 en wheelDeltaY, o en líneas) sigue como en Leaflet. Vale para todos los mapas (el general, el de la zona
-// y el del Dashboard de parcelas)
-const UMBRAL_GESTO_PX = 40, PAUSA_GESTO_MS = 220;
+// de más de PAUSA_GESTO_MS) cambia un nivel al desplazarse UMBRAL_GESTO_PX y otro más por cada PASO_GESTO_PX que siga (hasta
+// MAX_NIVELES_GESTO, y nunca dos niveles con menos de ESPERA_NIVEL_MS, para que no se encadenen las animaciones): un roce no
+// hace nada, un gesto corto da un nivel y uno largo, dos o tres. La rueda de un ratón de siempre (pasos de 120 en wheelDeltaY,
+// o en líneas) sigue como en Leaflet. Vale para todos los mapas (el general, el de la zona y el del Dashboard de parcelas)
+// (27-dic-26: con 40 px y un solo nivel por gesto se notaba demasiado duro)
+const UMBRAL_GESTO_PX = 24, PASO_GESTO_PX = 110, MAX_NIVELES_GESTO = 3, PAUSA_GESTO_MS = 220, ESPERA_NIVEL_MS = 260;
 // desplazamiento continuo (superficie táctil): en píxeles y, en Chrome y Safari, con wheelDeltaY = -3 * deltaY y no en pasos de 120
 const esContinuo = (e) => e.deltaMode === 0 && Math.abs(e.deltaY) > 0
 	&& (e.wheelDeltaY === undefined? Math.abs(e.deltaY) < 50 : (e.wheelDeltaY === -3 * e.deltaY || e.wheelDeltaY % 120 !== 0));
@@ -40,16 +42,20 @@ const esContinuo = (e) => e.deltaMode === 0 && Math.abs(e.deltaY) > 0
 		e.preventDefault();
 		e.stopPropagation();
 		const ahora = Date.now();
-		if (!this._gesto || ahora - this._gesto.ultimo > PAUSA_GESTO_MS)
-			this._gesto = { acum: 0, hecho: false };
-		this._gesto.ultimo = ahora;
-		if (this._gesto.hecho)
+		// gesto nuevo tras una pausa, o si cambia de sentido
+		const g0 = this._gesto;
+		if (!g0 || ahora - g0.ultimo > PAUSA_GESTO_MS || (g0.acum && Math.sign(e.deltaY) !== Math.sign(g0.acum)))
+			this._gesto = { acum: 0, niveles: 0, tNivel: 0 };
+		const g = this._gesto;
+		g.ultimo = ahora;
+		if (g.niveles >= MAX_NIVELES_GESTO)
 			return;
-		this._gesto.acum += e.deltaY;
-		if (Math.abs(this._gesto.acum) < UMBRAL_GESTO_PX)
+		g.acum += e.deltaY;
+		if (Math.abs(g.acum) < UMBRAL_GESTO_PX + g.niveles * PASO_GESTO_PX || ahora - g.tNivel < ESPERA_NIVEL_MS)
 			return;
 		// un nivel, hacia donde va el gesto, con el evento que supera el umbral (Leaflet lo redondea a un nivel entero)
-		this._gesto.hecho = true;
+		g.niveles++;
+		g.tNivel = ahora;
 		this._delta = 0;
 		original.call(this, e);
 	};
@@ -81,8 +87,11 @@ function inicializarMapa() {
 	Mimapa.on('zoomend', () => {
 		if (t0Zoom == null) return;
 		const t0 = t0Zoom; t0Zoom = null;
-		requestAnimationFrame(() => requestAnimationFrame(() =>
-			console.info(`Zoom Leaflet (z${Mimapa.getZoom()}, ${Object.keys(Sesion.tesPintadas).length} teselas pintadas): ${Math.round(performance.now() - t0)} ms`)));
+		requestAnimationFrame(() => requestAnimationFrame(() => {
+			console.info(`Zoom Leaflet (z${Mimapa.getZoom()}, ${Object.keys(Sesion.tesPintadas).length} teselas pintadas): ${Math.round(performance.now() - t0)} ms`);
+			// (también como marcador UserTiming, para verlo en Firefox Profiler y en el panel Performance de Chrome)
+			try { performance.measure(`Zoom Leaflet z${Mimapa.getZoom()}`, { start: t0 }); } catch (err) {}
+		}));
 	});
 	// cargo el tile layer que corresponda tras cargar la URL
 	const gc = obtenerConfigMapaBase();
@@ -628,6 +637,7 @@ function inicioActualizarMapa() {
 	// logging
 	console.group("I" + Sesion.idTimeoutActualizar + " - Actualizando mapa");
 	console.time("Actualización I" + Sesion.idTimeoutActualizar);
+	Sesion.t0Actualizar = performance.now(); // (dic-26: marcador UserTiming para los perfiles)
 	console.log("URL: " + window.location);
 	console.log("Temporizador actualización: " +  Math.round(Sesion.timeout/1000) + " segundos")
 	//console.log(" -> bloqueando actualizaciones y poniendo temporizador antibloqueo: " + Sesion.idTimeoutActualizar);
@@ -642,6 +652,7 @@ function finActualizarMapa() {
 	if (Sesion.idTimeoutActualizar != null) {
 		clearTimeout(Sesion.idTimeoutActualizar);
 		console.timeEnd("Actualización I" + Sesion.idTimeoutActualizar);
+		try { performance.measure("Actualización I" + Sesion.idTimeoutActualizar, { start: Sesion.t0Actualizar }); } catch (err) {}
 		console.info("I" + Sesion.idTimeoutActualizar + " - Fin actualización del mapa");
 		console.groupEnd();
 		Sesion.idTimeoutActualizar = null;
