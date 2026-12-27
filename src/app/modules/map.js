@@ -2,7 +2,7 @@ import config from '../data/config.json';
 import dict from '../data/dictionary.json';
 import { alertQuestionnaireTemplate } from '../data/htmlTemplates.js';
 
-import { LeafletMap, WMSTileLayer, TileLayer, ScaleControl, ZoomControl, Rectangle, Canvas } from 'leaflet';
+import { LeafletMap, WMSTileLayer, TileLayer, ScaleControl, ZoomControl, Rectangle, Canvas, ScrollWheelZoomHandler } from 'leaflet';
 import bootstrap from "bootstrap/dist/js/bootstrap.bundle.min.js";
 
 import { Sesion, Datos, Layers, obtenerURL } from '../main.js';
@@ -18,6 +18,42 @@ import { getMapaActivo, getCapaMapa } from './forestexp.js';
 import { logError } from './log.js';
 import { initMapEvent, sendTimedEvent, sendMapTimeoutEvent, setEventData } from './events.js';
 
+
+// ZOOM CON EL RATÓN DE APPLE Y LOS TRACKPADS (dic-26)
+// Leaflet sube o baja un nivel entero con cualquier desplazamiento de la rueda, por pequeño que sea (con zoomSnap 1 redondea
+// hacia arriba), y la superficie táctil del Magic Mouse o de un trackpad da desplazamientos pequeños y continuos, con inercia: un
+// roce sin querer cambiaba el zoom, y un gesto, varios niveles. Con estos dispositivos, cada gesto (eventos seguidos, sin pausas
+// de más de PAUSA_GESTO_MS) cambia como mucho un nivel, y sólo si se desplaza al menos UMBRAL_GESTO_PX; la rueda de un ratón de
+// siempre (pasos de 120 en wheelDeltaY, o en líneas) sigue como en Leaflet. Vale para todos los mapas (el general, el de la zona
+// y el del Dashboard de parcelas)
+const UMBRAL_GESTO_PX = 40, PAUSA_GESTO_MS = 220;
+// desplazamiento continuo (superficie táctil): en píxeles y, en Chrome y Safari, con wheelDeltaY = -3 * deltaY y no en pasos de 120
+const esContinuo = (e) => e.deltaMode === 0 && Math.abs(e.deltaY) > 0
+	&& (e.wheelDeltaY === undefined? Math.abs(e.deltaY) < 50 : (e.wheelDeltaY === -3 * e.deltaY || e.wheelDeltaY % 120 !== 0));
+{
+	const proto = ScrollWheelZoomHandler.prototype;
+	const original = proto._onWheelScroll;
+	proto._onWheelScroll = function (e) {
+		if (!esContinuo(e))
+			return original.call(this, e);
+		// (la página no se desplaza con el gesto sobre el mapa)
+		e.preventDefault();
+		e.stopPropagation();
+		const ahora = Date.now();
+		if (!this._gesto || ahora - this._gesto.ultimo > PAUSA_GESTO_MS)
+			this._gesto = { acum: 0, hecho: false };
+		this._gesto.ultimo = ahora;
+		if (this._gesto.hecho)
+			return;
+		this._gesto.acum += e.deltaY;
+		if (Math.abs(this._gesto.acum) < UMBRAL_GESTO_PX)
+			return;
+		// un nivel, hacia donde va el gesto, con el evento que supera el umbral (Leaflet lo redondea a un nivel entero)
+		this._gesto.hecho = true;
+		this._delta = 0;
+		original.call(this, e);
+	};
+}
 
 // variables globales
 let Mimapa, Mitilelayer;
