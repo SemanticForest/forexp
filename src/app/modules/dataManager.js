@@ -13,7 +13,7 @@ import { getAllSubclasses } from './util.js';
 import { getCeldaBounds, getCeldaGridMatrix } from './grid.js';
 import { LatLngBounds } from 'leaflet';
 
-import { logError } from './log.js';
+import { logError, traza, trazaTiempo, trazaFinTiempo } from './log.js';
 const MAX_HILOS = 8; // número máximo de peticiones a la red o a la Cache API
 
 // dic-26: memoria de teselas. Uso de cada celda de teselas (et -> instante, en orden de uso: la primera, la que hace
@@ -179,7 +179,7 @@ async function getUsesInfo() {
 		Datos.usos = data;
     })
     .catch(async error => {
-  		console.debug("No están los usos en la caché...");
+  		traza("No están los usos en la caché...");
 
   		// usos alineados con ILU con sus etiquetas, especies y uso ILU de cabecera (NO CACHEABLE)
   		const datosUsos = await Crafts.getData(config.craftsConfig.queryNopars, { queryName: "uses" }, true);
@@ -262,7 +262,7 @@ async function getCodesInfo() {
 		Datos.codigos = data;
 	})
 	.catch(async error => {
-		console.debug("No están los códigos en la caché...");
+		traza("No están los códigos en la caché...");
 		const datos = await Crafts.getData(config.craftsConfig.queryNopars, { queryName: "codes" }, true);
 		Datos.codigos = {};
 		for (const row of datos.results.bindings) {
@@ -292,7 +292,7 @@ async function getTaxonsInfo() {
 		Datos.taxones = data;
 	})
 	.catch(async error => {
-		console.debug("No están los taxones en la caché...");
+		traza("No están los taxones en la caché...");
 		Datos.taxones = await cargarTaxones();
 		// guardo en la caché
 		Crafts.cacheandoAdhoc(txurl, Datos.taxones);
@@ -392,7 +392,7 @@ async function getProvincesInfo(promTaxones) {
 		Datos.provs = data;
     })
     .catch(async error => {
-  		console.debug("No están las provincias en la caché...");
+  		traza("No están las provincias en la caché...");
 
 		// 1) regiones NUTS3 de Portugal continental, con su geometría (COS2018 en forestexp)
 		let nuts3 = [];
@@ -827,7 +827,7 @@ async function processPatches(idtimeout, objcells, dpcpromises, sesion) {
 		sesion.progreso(true, sesion);
 	}
 
-	console.info("Extrayendo teselas. #total: " + allturis.length + " #pintadas: " + pintadas  + " #cargadas: " + readyturis.length
+	traza("Extrayendo teselas. #total: " + allturis.length + " #pintadas: " + pintadas  + " #cargadas: " + readyturis.length
 		+ " #pendientes (caché): " + cacheturis.length + " #pendientes (crafts): " + pendingturis.length);
 
 	// inicializo promesas y objeto con las teselas extraídas con crafts a cachear
@@ -1273,7 +1273,7 @@ async function processTrees(idtimeout, allpuris, ifn, sesion, signal) {
 		
 			///////////////////////
 			// LLAMADA treesinplots
-			console.info("Extrayendo árboles de parcelas "+ ifnev + ". #total parcelas: " + purisev.length + " #cargadas: " + readypuris.length 
+			traza("Extrayendo árboles de parcelas "+ ifnev + ". #total parcelas: " + purisev.length + " #cargadas: " + readypuris.length 
 				+ " #pendientes (caché): " + cachepuris.length + " #pendientes (crafts): " + pendingpuris.length);
 		
 			//inicializo las promesas
@@ -1449,7 +1449,7 @@ function podarTeselas(protegidas) {
 	let nteselas = Object.keys(Datos.teselas).length;
 	if (nteselas <= MAX_TESELAS_MEMORIA)
 		return;
-	console.time("Poda de teselas");
+	trazaTiempo("Poda de teselas");
 	const objetivo = Math.floor(0.75 * MAX_TESELAS_MEMORIA);
 	const limite = Date.now() - USO_RECIENTE_MS;
 	// celdas que se pueden soltar, de la menos usada a la más
@@ -1486,8 +1486,8 @@ function podarTeselas(protegidas) {
 		}
 		nteselas = Object.keys(Datos.teselas).length;
 	}
-	console.info("Poda de teselas: #celdas soltadas: " + ncel + " #teselas soltadas: " + nquitadas + " #teselas en memoria: " + nteselas);
-	console.timeEnd("Poda de teselas");
+	traza("Poda de teselas: #celdas soltadas: " + ncel + " #teselas soltadas: " + nquitadas + " #teselas en memoria: " + nteselas);
+	trazaFinTiempo("Poda de teselas");
 }
 
 export { podarTeselas, getUsesInfo, getCodesInfo, getTaxonsInfo, getProvincesInfo, discoverPatchesInCell, processPatches, 

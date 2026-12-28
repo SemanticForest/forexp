@@ -9,7 +9,6 @@
 import dict from '../data/dictionary.json';
 
 import Shepherd from 'shepherd.js';
-import { offset } from '@floating-ui/dom';
 
 import { Sesion } from '../main.js';
 import { getLiteral } from './util.js';
@@ -47,7 +46,7 @@ function lanzarTour() {
 		if (el) {
 			opciones.attachTo = { element: el, on: lado };
 			opciones.classes = lado === 'top' ? 'mb-3' : lado === 'bottom' ? 'mt-3' : '';
-			opciones.floatingUIOptions = { middleware: [offset({ mainAxis: 15, crossAxis: 0 })] };
+			opciones.positionOptions = { offset: 15 }; // (dic-26: Shepherd 16 ya no admite floatingUIOptions)
 		}
 		tour.addStep(opciones);
 		primero = false;

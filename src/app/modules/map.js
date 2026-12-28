@@ -15,7 +15,7 @@ import { pintarTeselas, quitarTeselas, popupTesela, realceTesela } from './patch
 import { pintarParcelas, quitarParcelas, popupParcela, ajustarColorParcelas, claveTrazoParcelas } from './plots.js';
 import { pintarArboles, quitarArboles } from './trees.js';
 import { getMapaActivo, getCapaMapa } from './forestexp.js';
-import { logError } from './log.js';
+import { logError, traza, trazaTiempo, trazaFinTiempo, trazaGrupo, trazaFinGrupo } from './log.js';
 import { initMapEvent, sendTimedEvent, sendMapTimeoutEvent, setEventData } from './events.js';
 
 
@@ -62,6 +62,7 @@ const esContinuo = (e) => e.deltaMode === 0 && Math.abs(e.deltaY) > 0
 }
 
 // variables globales
+const ZOOM_LENTO_MS = 800; // dic-26: zoom que se avisa en la consola
 let Mimapa, Mitilelayer;
 let tostadaIFN2pend = true;
 
@@ -88,7 +89,10 @@ function inicializarMapa() {
 		if (t0Zoom == null) return;
 		const t0 = t0Zoom; t0Zoom = null;
 		requestAnimationFrame(() => requestAnimationFrame(() => {
-			console.info(`Zoom Leaflet (z${Mimapa.getZoom()}, ${Object.keys(Sesion.tesPintadas).length} teselas pintadas): ${Math.round(performance.now() - t0)} ms`);
+			const ms = Math.round(performance.now() - t0);
+			const texto = `Zoom Leaflet (z${Mimapa.getZoom()}, ${Object.keys(Sesion.tesPintadas).length} teselas pintadas): ${ms} ms`;
+			// (dic-26: en la consola sólo los lentos; todos con las trazas de diagnóstico)
+			if (ms > ZOOM_LENTO_MS) console.info(texto + ' (lento)'); else traza(texto);
 			// (también como marcador UserTiming, para verlo en Firefox Profiler y en el panel Performance de Chrome)
 			try { performance.measure(`Zoom Leaflet z${Mimapa.getZoom()}`, { start: t0 }); } catch (err) {}
 		}));
@@ -178,9 +182,9 @@ function cancelarActualizacion() {
 		Sesion.controlActualizar.abort();
 	if (Sesion.idTimeoutActualizar != null) {
 		clearTimeout(Sesion.idTimeoutActualizar);
-		console.timeEnd("Actualización I" + Sesion.idTimeoutActualizar);
-		console.info("I" + Sesion.idTimeoutActualizar + " - Actualización cancelada: el mapa se movió");
-		console.groupEnd();
+		trazaFinTiempo("Actualización I" + Sesion.idTimeoutActualizar);
+		traza("I" + Sesion.idTimeoutActualizar + " - Actualización cancelada: el mapa se movió");
+		trazaFinGrupo();
 		Sesion.idTimeoutActualizar = null;
 	}
 	Sesion.actualizandoMapa = false;
@@ -354,7 +358,7 @@ async function actualizarMapa() {
 					}
 				}
 			}
-			console.time("Borrado de teselas");		
+			trazaTiempo("Borrado de teselas");		
 			const gridBounds = getGridBounds(grid, zoomCelda);
 			let turisBorrar = [];
 			// dic-26: la caja de cada tesela ya viene en sus datos (más rápido que getBounds de su capa de Leaflet)
@@ -378,13 +382,13 @@ async function actualizarMapa() {
 					}
 				}
 			}
-			console.info("#teselas pintadas: " + Object.keys(Sesion.tesPintadas).length + " - #teselas a borrar: " + turisBorrar.length);
+			traza("#teselas pintadas: " + Object.keys(Sesion.tesPintadas).length + " - #teselas a borrar: " + turisBorrar.length);
 			for (let turib of turisBorrar) {
 				Layers.tess.removeLayer(Sesion.tesPintadas[turib]);
 				delete Sesion.tesPintadas[turib];
 				delete Sesion.tesPopupsRegenerar[turib];
 			}
-			console.timeEnd("Borrado de teselas");
+			trazaFinTiempo("Borrado de teselas");
 		}
 		
 		// llamo al procesador de teselas (que actuará una vez que recupere todas las teselas de las celdas)
@@ -421,7 +425,7 @@ async function actualizarMapa() {
 		let purisBorrar = [];
 		if (Sesion.infoParcelas.modoArbol) {
 			quitarParcelas(); // quita las parcelas del modo parcela			
-			console.time("Borrado de parcelas árboles");		
+			trazaTiempo("Borrado de parcelas árboles");		
 			// detección de parcelas a borrar
 			for (let puri in Sesion.parcarbPintadas) {
 				if (Datos.parcelas[puri].ifn !== Sesion.infoParcelas.ifn) // fuera si distinta versión
@@ -432,7 +436,7 @@ async function actualizarMapa() {
 						purisBorrar.push(puri);
 				}
 			}
-			console.info("#parcelas pintadas: " + Object.keys(Sesion.parcarbPintadas).length + " - #parcelas a borrar: " + purisBorrar.length);
+			traza("#parcelas pintadas: " + Object.keys(Sesion.parcarbPintadas).length + " - #parcelas a borrar: " + purisBorrar.length);
 			// vamos con el borrado	parcela a parcela	
 			for (let purib of purisBorrar) {
 				// borrado círculos
@@ -447,11 +451,11 @@ async function actualizarMapa() {
 				}
 				delete Sesion.parcarbPintadas[purib];
 			}
-			console.timeEnd("Borrado de parcelas árboles");
+			trazaFinTiempo("Borrado de parcelas árboles");
 		}
 		else  {
 			quitarArboles(); // quita los círculos y los árboles del modo árbol			
-			console.time("Borrado de parcelas");		
+			trazaTiempo("Borrado de parcelas");		
 			// detección de parcelas a borrar
 			for (let puri in Sesion.parPintadas) {
 				if (Datos.parcelas[puri].ifn !== Sesion.infoParcelas.ifn) // fuera si distinta versión
@@ -462,7 +466,7 @@ async function actualizarMapa() {
 						purisBorrar.push(puri);
 				}
 			}
-			console.info("#parcelas pintadas: " + Object.keys(Sesion.parPintadas).length + " - #parcelas a borrar: " + purisBorrar.length);
+			traza("#parcelas pintadas: " + Object.keys(Sesion.parPintadas).length + " - #parcelas a borrar: " + purisBorrar.length);
 			// vamos con el borrado	parcela a parcela	
 			for (let purib of purisBorrar) {
 				if (Array.isArray(Sesion.parPintadas[purib])) {
@@ -475,10 +479,10 @@ async function actualizarMapa() {
 				delete Sesion.parPintadasMulti[purib];
 				delete Sesion.parPopupsRegenerar[purib];
 			}
-			console.timeEnd("Borrado de parcelas");
+			trazaFinTiempo("Borrado de parcelas");
 			
 			if (revisarParcelasMulti) {
-				console.info("#parcelas multi revisar: " + Object.keys(Sesion.parPintadasMulti).length);
+				traza("#parcelas multi revisar: " + Object.keys(Sesion.parPintadasMulti).length);
 				ajustarColorParcelas(Object.keys(Sesion.parPintadasMulti));			
 			}
 		}
@@ -533,7 +537,7 @@ async function actualizarMapa() {
 			const urlsCache = Sesion.infoTeselas.urlsCache.reduce((memo, num) => memo + num, 0);
 			ured += urlsRed;
 			ucache += urlsCache;
-			console.info("teselas I" + Sesion.idTimeoutActualizar  + " #celdas: " + Sesion.infoTeselas.celdas + 
+			traza("teselas I" + Sesion.idTimeoutActualizar  + " #celdas: " + Sesion.infoTeselas.celdas + 
 				" #teselas: " + Sesion.infoTeselas.teselasTotales + " #teselas cargadas: " + Sesion.infoTeselas.teselasCompletadas +
 				" #teselas pintadas: " + Sesion.infoTeselas.teselasPintadas + 
 				" #urlsRed: " + urlsRed + " #urlsCache: " + urlsCache);
@@ -548,10 +552,14 @@ async function actualizarMapa() {
 			const npl = plistas.reduce((memo, num) => memo + num, 0);
 			const ppintadas = Sesion.infoParcelas.modoArbol? Sesion.parcarbPintadas : Sesion.parPintadas;
 			const npp = Object.keys(ppintadas).length;
-			console.info("parcelas I" + Sesion.idTimeoutActualizar  + " #celdas: " + Sesion.infoParcelas.celdas + 
+			traza("parcelas I" + Sesion.idTimeoutActualizar  + " #celdas: " + Sesion.infoParcelas.celdas + 
 				" #parcelas: " + npl + " #parcelas pintadas: " + npp + 
 				" #urlsRed: " + urlsRed + " #urlsCache: " + urlsCache);
 		}	
+		// resumen de la actualización para la consola (dic-26)
+		Sesion.resumenAct = { red: ured, cache: ucache,
+			tes: Sesion.infoTeselas.pintar? Sesion.infoTeselas.teselasPintadas : null,
+			par: Sesion.infoParcelas.pintar? Object.keys(Sesion.infoParcelas.modoArbol? Sesion.parcarbPintadas : Sesion.parPintadas).length : null };
 		// actualizo info urls para GA
 		setEventData('urls_network', ured);
 		setEventData('urls_cache', ucache);			
@@ -610,7 +618,7 @@ function inicioActualizarMapa() {
 		if (Sesion.infoTeselas.pintar) {
 			const urlsRed = Sesion.infoTeselas.urlsRed.reduce((memo, num) => memo + num, 0);
 			const urlsCache = Sesion.infoTeselas.urlsCache.reduce((memo, num) => memo + num, 0);
-			console.info("teselas I" + Sesion.idTimeoutActualizar  + " #celdas: " + Sesion.infoTeselas.celdas + 
+			traza("teselas I" + Sesion.idTimeoutActualizar  + " #celdas: " + Sesion.infoTeselas.celdas + 
 				" #teselas: " + Sesion.infoTeselas.teselasTotales + " #teselas cargadas: " + Sesion.infoTeselas.teselasCompletadas +
 				" #teselas pintadas: " + Sesion.infoTeselas.teselasPintadas + 
 				" #urlsRed: " + urlsRed + " #urlsCache: " + urlsCache);
@@ -623,11 +631,11 @@ function inicioActualizarMapa() {
 			const npl = plistas.reduce((memo, num) => memo + num, 0);
 			const ppintadas = Sesion.infoParcelas.modoArbol? Sesion.parcarbPintadas : Sesion.parPintadas;
 			const npp = Object.keys(ppintadas).length;
-			console.info("parcelas I" + Sesion.idTimeoutActualizar  + " #celdas: " + Sesion.infoParcelas.celdas + 
+			traza("parcelas I" + Sesion.idTimeoutActualizar  + " #celdas: " + Sesion.infoParcelas.celdas + 
 				" #parcelas: " + npl + " #parcelas pintadas: " + npp + 
 				" #urlsRed: " + urlsRed + " #urlsCache: " + urlsCache);
 		}			
-		console.groupEnd();
+		trazaFinGrupo();
 		
 		// dic-26: dejo de esperar sus peticiones (la actualización siguiente se suma a las que siga necesitando)
 		Sesion.controlActualizar.abort();
@@ -640,11 +648,12 @@ function inicioActualizarMapa() {
 		mapaMovido();
 	}, Sesion.timeout);
 	// logging
-	console.group("I" + Sesion.idTimeoutActualizar + " - Actualizando mapa");
-	console.time("Actualización I" + Sesion.idTimeoutActualizar);
+	trazaGrupo("I" + Sesion.idTimeoutActualizar + " - Actualizando mapa");
+	trazaTiempo("Actualización I" + Sesion.idTimeoutActualizar);
+	Sesion.resumenAct = null;
 	Sesion.t0Actualizar = performance.now(); // (dic-26: marcador UserTiming para los perfiles)
-	console.log("URL: " + window.location);
-	console.log("Temporizador actualización: " +  Math.round(Sesion.timeout/1000) + " segundos")
+	traza("URL: " + window.location);
+	traza("Temporizador actualización: " +  Math.round(Sesion.timeout/1000) + " segundos");
 	//console.log(" -> bloqueando actualizaciones y poniendo temporizador antibloqueo: " + Sesion.idTimeoutActualizar);
 		
 	// inicializo el evento para enviar a Google Analytics
@@ -656,10 +665,16 @@ function finActualizarMapa() {
 	// cancelo timeout anterior (si existiera)
 	if (Sesion.idTimeoutActualizar != null) {
 		clearTimeout(Sesion.idTimeoutActualizar);
-		console.timeEnd("Actualización I" + Sesion.idTimeoutActualizar);
+		trazaFinTiempo("Actualización I" + Sesion.idTimeoutActualizar);
 		try { performance.measure("Actualización I" + Sesion.idTimeoutActualizar, { start: Sesion.t0Actualizar }); } catch (err) {}
-		console.info("I" + Sesion.idTimeoutActualizar + " - Fin actualización del mapa");
-		console.groupEnd();
+		trazaFinGrupo();
+		// dic-26: una línea por actualización: zoom, lo pintado, peticiones y tiempo
+		const r = Sesion.resumenAct;
+		const partes = [ 'z' + Sesion.zoom ];
+		if (r && r.tes != null) partes.push(r.tes + ' teselas');
+		if (r && r.par != null) partes.push(r.par + (Sesion.infoParcelas.modoArbol? ' parcelas con árboles' : ' parcelas'));
+		if (r && (r.red || r.cache)) partes.push('peticiones: ' + r.red + ' a CRAFTS y ' + r.cache + ' de la caché');
+		console.info("Mapa actualizado en " + Math.round(performance.now() - Sesion.t0Actualizar) + " ms (" + partes.join(', ') + ")");
 		Sesion.idTimeoutActualizar = null;
 		// escondo la barra de progreso
 		pintarBarraProgreso(false, Sesion);
@@ -673,7 +688,7 @@ function finActualizarMapa() {
 			
 	// llamo a actualizar el mapa si es necesario
 	if (Sesion.mapaMovido) {
-		console.info("El mapa se había movido, vuelvo a actualizar");
+		traza("El mapa se había movido, vuelvo a actualizar");
 		mapaMovido();
 	}
 	else if (Sesion.ponerAlertaCuestionario) {

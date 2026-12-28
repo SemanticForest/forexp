@@ -1,9 +1,7 @@
 import config from '../data/config.json';
 import Mustache from 'mustache';
+import { DEPURAR, traza, trazaTiempo, trazaFinTiempo } from './log.js';
 
-// dic-26: las trazas de cada petición (red, caché, en vuelo) llenaban la consola (11 MB en una sesión larga, con URL de miles
-// de caracteres) y costaban tiempo; sólo salen con localStorage.feDepurar = '1' o con "depurar": true en config.json
-const DEPURAR = (() => { try { return config.depurar === true || localStorage.getItem('feDepurar') === '1'; } catch (e) { return false; } })();
 
 
 /////////////// SOLR
@@ -138,14 +136,14 @@ function CraftsAPI(craftsConfig) {
 		// ajusto método
 		options.method = 'GET';
 		// hago log de la url de prueba
-		console.debug(craftsConfig.api);
+		traza(craftsConfig.api);
 		const response = await fetch(craftsConfig.api, { ...options, cache: 'no-cache' });
 		if (response.ok) {// if HTTP-status is 200-299
 			// fecha de los datos de la API (dic-26)
 			const fecha = Date.parse(response.headers.get('Last-Modified'));
 			if (!isNaN(fecha))
 				cacheName += '-' + fecha;
-			console.info('Caché de datos: ' + cacheName);
+			traza('Caché de datos: ' + cacheName);
 			//await this.initCache(); // aprovecho para inicializar la caché y las urls guardadas
 			// abro la caché
 			datacache = await caches.open(cacheName);
@@ -173,7 +171,7 @@ function CraftsAPI(craftsConfig) {
 		if (!datacache)
 			datacache = await caches.open(cacheName);
 							
-		console.time("Indexado caché");
+		trazaTiempo("Indexado caché");
 		// extraigo las urls (dic-26: si hay más de MAX_ENTRADAS, las más antiguas se borran y no se indexan)
 		const claves = await datacache.keys();
 		const sobrantes = claves.length > MAX_ENTRADAS? claves.slice(0, claves.length - MAX_ENTRADAS) : [];
@@ -227,8 +225,8 @@ function CraftsAPI(craftsConfig) {
 				}		
 			}		
 		}
-		console.info("Caché - #entradas: " + urls.length + " #indexadas: " + nicurls + " #a borrar (las más antiguas): " + sobrantes.length);
-		console.timeEnd("Indexado caché");
+		traza("Caché - #entradas: " + urls.length + " #indexadas: " + nicurls + " #a borrar (las más antiguas): " + sobrantes.length);
+		trazaFinTiempo("Indexado caché");
 		// borro las sobrantes poco a poco, sin estorbar
 		if (sobrantes.length > 0)
 			borrarEntradas(sobrantes);
@@ -238,7 +236,7 @@ function CraftsAPI(craftsConfig) {
 			Promise.all(
 				cacheNames.map((nombre) => {
 					if (nombre !== cacheName) {
-						console.log("Deleting out of date cache:", nombre);
+						console.info("Borrando una caché antigua: " + nombre);
 						return caches.delete(nombre);
 					}
 				}),

@@ -16,6 +16,7 @@ import { ajustarColorTeselas, ajustarPopupsTeselas } from './patches.js';
 import { ajustarColorParcelas, ajustarPopupsParcelas } from './plots.js';
 import { ajustarColorArboles, ajustarPopupsArboles } from './trees.js';
 import { sendEvent } from './events.js';
+import { traza, trazaTiempo, trazaFinTiempo } from './log.js';
 
 //////////////////////////////
 // FUNCIONES ÚTILES DE TAXONES
@@ -224,7 +225,7 @@ function visualizarFiltrosTaxon() {
 		// quitar filtro de taxón
 		document.querySelectorAll('.quitar_taxon').forEach(el => {
 			el.addEventListener('click', function () {
-				console.time("quitar taxón");
+				trazaTiempo("quitar taxón");
 				
 				// escondo el filtro de taxón (aunque se eliminará en visualizarFiltrosTaxon)
 				this.closest('.div_filtro_taxon').classList.add("d-none");	
@@ -275,7 +276,7 @@ function visualizarFiltrosTaxon() {
 				// visualización filtros de taxón
 				visualizarFiltrosTaxon();
 				
-				console.timeEnd("quitar taxón");
+				trazaFinTiempo("quitar taxón");
 			});
 		});
 		
@@ -285,7 +286,7 @@ function visualizarFiltrosTaxon() {
 				// si no pongo esto irá a cargarURL (!)
 				ev.preventDefault();
 				
-				console.time("ajuste color taxón");
+				trazaTiempo("ajuste color taxón");
 				
 				// cojo el índice
 				const mind = Number(this.getAttribute('ind'));
@@ -338,7 +339,7 @@ function visualizarFiltrosTaxon() {
                     }
 				}
 				
-				console.timeEnd("ajuste color taxón");
+				trazaFinTiempo("ajuste color taxón");
 			});
 		});
 	}
@@ -848,8 +849,8 @@ function tratarSeleccionTaxon(turi) {
 			sendEvent( 'select_content', { content_type: 'taxon_filter', content_id: turi } );
 	
 			// logging
-			console.log("Selección taxón " + turi);
-			console.time("Selección taxón");
+			traza("Selección taxón " + turi);
+			trazaTiempo("Selección taxón");
 	
 			// guardo taxón (la selección y el taxón con el que se filtra coinciden: es del inventario activo)
 			Sesion.taxones.push(turi);
@@ -882,7 +883,7 @@ function tratarSeleccionTaxon(turi) {
 			ajustarColorTeselas(turis, false);
 			ajustarPopupsTeselas(turis, false);
 			
-			console.timeEnd("Selección taxón");
+			trazaFinTiempo("Selección taxón");
 		}
 	}
 	else {	// si estaba pongo otro toast

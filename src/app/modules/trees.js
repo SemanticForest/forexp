@@ -10,6 +10,7 @@ import { popupParcela, parcelaVisible, contenidoPopupParcela } from './plots.js'
 import { getIconoArbol } from './icons.js';
 import { getLiteral, getDate, applyPrefix, uriToLiteral, firstUppercase, cerrarPopupAbierto, numFijo } from './util.js';
 import { treePopupTemplate } from '../data/htmlTemplates.js';
+import { traza } from './log.js';
 
 function ajustarColorArboles(puris) {
 	for (let puri of puris) {
@@ -219,7 +220,7 @@ function popupArbol(arb) {
 	return Mustache.render(treePopupTemplate, arbtemp);
 }
 function quitarArboles() {
-	console.info("Borrando capa de árboles...");
+	traza("Borrando capa de árboles...");
 	// borro la capa de árboles
 	Layers.arbs.clearLayers();
 	// inicializo la lista de parcelas pintadas en modo árbol

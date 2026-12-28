@@ -11,6 +11,7 @@ import { correspondenciaTaxon, taxaMapa, getTaxonLabel, conjuntoExpuris, conjunt
 import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang, applyPrefix, ESTILO_SATELITE, tramoTeselasSatelite, cerrarPopupAbierto } from './util.js';
 import { GeoJSON } from 'leaflet';
 import { tolCapa, simplificarGeoJSON } from './forestexp.js';
+import { traza } from './log.js';
 
 // TESELAS
 // dic-26: trazo de los bordes de las teselas (sin la capa satélite). Los del monte (arbolado y desarbolado) se ven bien, para
@@ -689,7 +690,7 @@ function ponerPopupsTeselas(turis, todas) {
 }
 
 function quitarTeselas() {
-	console.info("Borrando capa de teselas...");
+	traza("Borrando capa de teselas...");
 	//console.time("Limpieza de teselas");
 	// es algo más rápido eliminar la capa del mapa y cargar una nueva
 	Layers.tess.remove(); 

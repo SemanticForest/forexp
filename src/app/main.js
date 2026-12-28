@@ -49,7 +49,7 @@ import { generaIconos } from './modules/icons.js';
 import { lanzarTour } from './modules/shepherd.js';
 import { sendEvent } from './modules/events.js';
 import { avisoConsentimiento } from './modules/consent.js';
-import { logError, instalarRegistro } from './modules/log.js';
+import { logError, instalarRegistro, traza, trazaTiempo, trazaFinTiempo, trazaGrupo, trazaFinGrupo } from './modules/log.js';
 
 // variables globales
 let Sesion, Datos, Layers, Crafts, Solr, mimodal;
@@ -203,13 +203,14 @@ async function inicializar() {
 	instalarRegistro();
 	
 	// INICIALIZACIÓN CRAFTS
-	console.time("Configuración proveedor de datos");
+	const t0Arranque = performance.now(); // dic-26: una línea con el tiempo del arranque
+	trazaTiempo("Configuración proveedor de datos");
 	Crafts = new CraftsAPI(config.craftsConfig);
 	Crafts.test()
 		.then( () => {			
 			// OK
-			console.info("Proveedor de datos funciona");		
-			console.timeEnd("Configuración proveedor de datos");
+			traza("Proveedor de datos funciona");		
+			trazaFinTiempo("Configuración proveedor de datos");
 			
 			// inicializo la caché sin esperar a que termine de indexar
 			Crafts.initCache();
@@ -227,14 +228,14 @@ async function inicializar() {
 			Sesion.listenerMoveend = true; // para ajustar localización si hay que inicializar a la posición del usuario
 				
 			// INICIALIZACIONES CRAFTS
-			console.group("Inicialización de datos");
+			trazaGrupo("Inicialización de datos");
 						
 			// obtengo datos de los usos y de los códigos para las teselas y las fichas
-			console.time("Carga de datos de usos y códigos");
+			trazaTiempo("Carga de datos de usos y códigos");
 			const promUsosCodigos = Promise.all([getUsesInfo(), getCodesInfo()])
 				.then(() => {
-					console.info("Info de usos y códigos cargada");
-					console.timeEnd("Carga de datos de usos y códigos");
+					traza("Info de usos y códigos cargada");
+					trazaFinTiempo("Carga de datos de usos y códigos");
 				})
 				.catch(error => logError('inicio', error));
 
@@ -243,16 +244,16 @@ async function inicializar() {
 				spinnerMessage: getLiteral(dict.conftaxon)}, getLiteral(dict.starting), null, null);
 
 			// obtengo datos de todos los taxones
-			console.time("Carga de datos de taxones");
+			trazaTiempo("Carga de datos de taxones");
 			const promTaxones = getTaxonsInfo();
 			// dic-26: las provincias se piden a la vez (sólo esperan a los taxones para contar sus parcelas)
-			console.time("Carga de datos de provincias");
+			trazaTiempo("Carga de datos de provincias");
 			const promProvincias = getProvincesInfo(promTaxones);
 			promProvincias.catch(() => {}); // sus errores se registran más abajo, al esperarla (o al fallar los taxones)
 			promTaxones
 				.then(() => {
-					console.info("Info de taxones cargada");
-					console.timeEnd("Carga de datos de taxones");
+					traza("Info de taxones cargada");
+					trazaFinTiempo("Carga de datos de taxones");
 					// habilito el botón de filtrar por taxón (desactivado hasta ahora)
 					document.getElementById("bot_taxones").removeAttribute('disabled');
 							
@@ -263,9 +264,10 @@ async function inicializar() {
 					// espero a las provincias, pedidas a la vez que los taxones
 					promProvincias
 						.then(() => {
-							console.info("Info de provincias cargada");
-							console.timeEnd("Carga de datos de provincias");
-							console.groupEnd();
+							traza("Info de provincias cargada");
+							trazaFinTiempo("Carga de datos de provincias");
+							trazaFinGrupo();
+							console.info("Forest Explorer listo: datos iniciales en " + Math.round(performance.now() - t0Arranque) + " ms (CRAFTS: " + config.craftsConfig.api + ")");
 							
 							// escondo el modal (si no está mostrado pongo un listener para cerrarlo)
 							// dic-26: el listener se quita en cuanto el modal se esconde; antes se quedaba puesto si el modal ya
@@ -289,7 +291,7 @@ async function inicializar() {
 		})
 		.catch(error => {
 			logError('crafts', error);
-			console.timeEnd("Configuración proveedor de datos");
+			trazaFinTiempo("Configuración proveedor de datos");
 			// aviso error
 			errorProveedorDatosIrrecuperable(error);
 		});
@@ -431,7 +433,7 @@ async function inicializar() {
 /////////////////////
 function configurarSolr() {
 	//console.group("Inicialización motor de texto");
-	console.time("Configuración motor de texto");
+	trazaTiempo("Configuración motor de texto");
 	
 	// inicializo Solr
 	Solr = new TextEngine(config.solrConfig.path + config.solrConfig.suggestHandler,
@@ -439,15 +441,15 @@ function configurarSolr() {
 	Solr.test()
 		.then(() => {
 			// OK
-			console.info("Motor de texto funciona");						
-			console.timeEnd("Configuración motor de texto");
+			traza("Motor de texto funciona");						
+			trazaFinTiempo("Configuración motor de texto");
 			// muestro la entrada de los lugares
 			renderEntradaLugares(true);
 		})
 		.catch(messageError => {			
 			// log del error
 			logError('solr', messageError);
-			console.timeEnd("Configuración motor de texto");			
+			trazaFinTiempo("Configuración motor de texto");			
 			// pongo Solr a null y escondo la entrada de los lugares
 			Solr = null;
 			renderEntradaLugares(true);			

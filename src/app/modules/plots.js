@@ -14,7 +14,7 @@ import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMi
 import { LatLng } from 'leaflet';
 import { val } from './forestexp.js';
 
-import { logError } from './log.js';
+import { logError, traza } from './log.js';
 // filtro del control de parcelas (dic-26, fase 5), que se guarda en la URL y se traslada al cambiar de inventario:
 // - seguimiento (plotsIn): los inventarios en que tiene que estar medida la parcela, además del activo ("ifn2-ifn4"…)
 // - clase (plotClass): un grupo de data/clasesParcela.json; si no tiene códigos en el inventario activo (el IFN2 no tiene
@@ -428,7 +428,7 @@ function popupParcela(plot) {
 
 
 function quitarParcelas() {
-	console.info("Borrando capa de parcelas...");
+	traza("Borrando capa de parcelas...");
 	// borro la capa de parcelas
 	Layers.parcs.clearLayers();
 	// inicializo la lista de parcelas pintadas

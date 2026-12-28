@@ -20,6 +20,7 @@ import { municipiosEnPoligono, existenciasTotalesMunis } from './municipalities.
 import { getGrid } from './grid.js';
 import { getLiteral, uriToLiteral, getDate, configurarModal } from './util.js';
 import { initTimedEvent, setEventData, sendTimedEvent } from './events.js';
+import { traza } from './log.js';
 
 
 function prepararDescarga() {
@@ -305,7 +306,7 @@ async function descargarDatos(objd) {
 				return enlazadas.has(piri) || (Array.isArray(delMapa) ? delMapa : [delMapa]).some(p => elegidas.has(p));
 			});
 		}
-		console.log("#parcelas fin: " + piris.length);		
+		traza("#parcelas fin: " + piris.length);		
 		
 		// ordeno
 		//piris = piris.sort();
