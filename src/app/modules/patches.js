@@ -10,6 +10,7 @@ import { Mimapa } from './map.js';
 import { correspondenciaTaxon, taxaMapa, getTaxonLabel, conjuntoExpuris, conjuntoCorrespondencia } from './taxons.js';
 import { getLiteral, getDate, uriToLiteral, firstUppercase, getColor, getColorMix, getPreferredLang, applyPrefix, ESTILO_SATELITE, tramoTeselasSatelite, cerrarPopupAbierto } from './util.js';
 import { GeoJSON } from 'leaflet';
+import { tolCapa, simplificarGeoJSON } from './forestexp.js';
 
 // TESELAS
 // dic-26: trazo de los bordes de las teselas (sin la capa satélite). Los del monte (arbolado y desarbolado) se ven bien, para
@@ -535,6 +536,14 @@ function pintarTeselas(turis) {
 		if (otes.geometries) {
 			const capa = Sesion.infoTeselas.capas? Sesion.infoTeselas.capas[otes.mapa] : Sesion.infoTeselas.capa;
 			geometria = otes.geometries[capa] || Object.values(otes.geometries)[0];
+		}
+		// dic-26: con una capa con "clave" (pocos zooms), su versión simplificada, que se calcula una vez y se guarda
+		const cfg = Sesion.infoTeselas.cfgCapas? Sesion.infoTeselas.cfgCapas[otes.mapa] : null;
+		if (geometria && cfg && cfg.clave && cfg.simplificar) {
+			otes.geomVista = otes.geomVista || {};
+			if (!otes.geomVista[cfg.clave])
+				otes.geomVista[cfg.clave] = simplificarGeoJSON(geometria, tolCapa(cfg, otes.north));
+			geometria = otes.geomVista[cfg.clave];
 		}
 		// sin geometría no se pinta (se pintará cuando llegue)
 		if (!geometria)

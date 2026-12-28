@@ -74,7 +74,9 @@
 	},
 	"degreesStep6": 4, // dic-26: celdas más pequeñas (antes 8): se cargan menos teselas fuera de la vista
 	"minAreaPx": 1, // dic-26: en las capas con "areamin" no se pintan las teselas de menos de minAreaPx píxeles en el zoom actual
-	// (dic-26: "simplificar" en una capa de un mapa: tolerancia de simplificación de los bordes, en píxeles de su zoom máximo)
+	// (dic-26: "simplificar" en una capa de un mapa: tolerancia de simplificación de los bordes, en píxeles de su zoom máximo. Una
+	// entrada con "clave" es una versión más simplificada de la geometría de esa capa para los zooms más bajos: la L3 con zoom 6
+	// y 7, con 1,5 px a zoom 7 y sin las teselas de menos de 2 px, pues con 30.000 teselas de toda España el mapa se atascaba)
 	"zonasValidas": [
 		[ [43.795, -9.600], [36.000, 4.500] ],
 		[ [29.450, -18.166], [27.636, -13.410] ]
@@ -197,7 +199,8 @@
 			"prefix": 'https://datos.iepnb.es/recurso/sector-publico/medio-ambiente/mfe50/patch/',
 			"taxa": 'ifn3',
 			"layers": [
-				{ "layer": 3, "zmin": 4, "zmax": 9, "areamin": false, "simplificar": 0.5 },
+				{ "layer": 3, "zmin": 4, "zmax": 7, "clave": "lejos", "areamin": 2, "simplificar": 1.5 },
+				{ "layer": 3, "zmin": 8, "zmax": 9, "areamin": false, "simplificar": 1 },
 				{ "layer": 2, "zmin": 10, "zmax": 12, "areamin": 3 },
 				{ "layer": 1, "zmin": 13, "zmax": 14, "areamin": false },
 				{ "layer": 0, "zmin": 15, "zmax": 25, "areamin": false }
@@ -209,7 +212,8 @@
 			"prefix": 'https://datos.iepnb.es/recurso/sector-publico/medio-ambiente/mfe25/patch/',
 			"taxa": 'ifn4',
 			"layers": [
-				{ "layer": 3, "zmin": 4, "zmax": 9, "areamin": false, "simplificar": 0.5 },
+				{ "layer": 3, "zmin": 4, "zmax": 7, "clave": "lejos", "areamin": 2, "simplificar": 1.5 },
+				{ "layer": 3, "zmin": 8, "zmax": 9, "areamin": false, "simplificar": 1 },
 				{ "layer": 2, "zmin": 10, "zmax": 12, "areamin": 3 },
 				{ "layer": 1, "zmin": 13, "zmax": 14, "areamin": false },
 				{ "layer": 0, "zmin": 15, "zmax": 25, "areamin": false }
@@ -221,7 +225,8 @@
 			"prefix": 'https://datos.iepnb.es/recurso/sector-publico/medio-ambiente/mca/patch/',
 			"taxa": 'ifn2',
 			"layers": [
-				{ "layer": 3, "zmin": 4, "zmax": 9, "areamin": false, "simplificar": 0.5 },
+				{ "layer": 3, "zmin": 4, "zmax": 7, "clave": "lejos", "areamin": 2, "simplificar": 1.5 },
+				{ "layer": 3, "zmin": 8, "zmax": 9, "areamin": false, "simplificar": 1 },
 				{ "layer": 2, "zmin": 10, "zmax": 12, "areamin": 3 },
 				{ "layer": 1, "zmin": 13, "zmax": 14, "areamin": false },
 				{ "layer": 0, "zmin": 15, "zmax": 25, "areamin": false }
@@ -234,7 +239,8 @@
 			"taxa": 'ifn3',
 			"zona": [ [42.2, -9.6], [36.9, -6.15] ],
 			"layers": [
-				{ "layer": 3, "zmin": 4, "zmax": 9, "areamin": false, "simplificar": 0.5 },
+				{ "layer": 3, "zmin": 4, "zmax": 7, "clave": "lejos", "areamin": 2, "simplificar": 1.5 },
+				{ "layer": 3, "zmin": 8, "zmax": 9, "areamin": false, "simplificar": 1 },
 				{ "layer": 2, "zmin": 10, "zmax": 12, "areamin": 3 },
 				{ "layer": 1, "zmin": 13, "zmax": 14, "areamin": false },
 				{ "layer": 0, "zmin": 15, "zmax": 25, "areamin": false }

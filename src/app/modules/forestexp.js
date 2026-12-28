@@ -99,15 +99,39 @@ function simplificarAnillo(anillo, tol) {
 	const res = anillo.filter((_, i) => guardar[i]);
 	return res.length >= 4? res : anillo;
 }
-// tolerancia de simplificación (grados) de una capa de un mapa: "simplificar" = píxeles en el zoom máximo de la capa (dic-26: en
-// la L3, los bordes traían mucho más detalle del que se ve hasta el zoom 9: con medio píxel quedan un 29 % de los vértices, y el
-// pintado y el zoom de Leaflet van mucho más ligeros con las 30.000 teselas de toda España)
-function tolSimplificar(mapa, layer, lat = 40) {
-	const capa = mapa && config.mapas[mapa]? config.mapas[mapa].layers.find(c => c.layer === layer) : null;
+// tolerancia de simplificación (grados) de una capa: "simplificar" = píxeles en el zoom máximo de la capa
+function tolCapa(capa, lat = 40) {
 	if (!capa || !capa.simplificar)
 		return 0;
 	const mpx = 156543.03392 * Math.cos(lat * Math.PI / 180) / Math.pow(2, capa.zmax); // metros por píxel
 	return capa.simplificar * mpx / 111320;
+}
+// tolerancia con la que se guarda la geometría de una capa de un mapa (la de su entrada sin "clave"). dic-26: en la L3, los
+// bordes traían mucho más detalle del que se ve hasta el zoom 9: con medio píxel quedan un 29 % de los vértices, y el pintado
+// y el zoom de Leaflet van mucho más ligeros con las 30.000 teselas de toda España
+function tolSimplificar(mapa, layer, lat = 40) {
+	const capa = mapa && config.mapas[mapa]? config.mapas[mapa].layers.find(c => c.layer === layer && !c.clave) : null;
+	return tolCapa(capa, lat);
+}
+// dic-26: versión simplificada de una geometría GeoJSON (las capas con "clave", para pocos zooms): cada anillo con la
+// tolerancia, y fuera los huecos y las partes que no llegan a la tolerancia (no se verían)
+function simplificarGeoJSON(geom, tol) {
+	if (!geom || !(tol > 0))
+		return geom;
+	const grande = anillo => {
+		let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
+		for (const [x, y] of anillo) { if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y; }
+		return (n - s) > tol || (e - w) * Math.cos(s * Math.PI / 180) > tol;
+	};
+	const poligono = anillos => anillos.filter((a, i) => i === 0 || grande(a)).map(a => simplificarAnillo(a, tol));
+	if (geom.type === 'Polygon')
+		return { type: 'Polygon', coordinates: poligono(geom.coordinates) };
+	if (geom.type === 'MultiPolygon') {
+		const partes = geom.coordinates.filter(p => grande(p[0]));
+		const ps = (partes.length? partes : [geom.coordinates[0]]).map(poligono);
+		return ps.length === 1? { type: 'Polygon', coordinates: ps[0] } : { type: 'MultiPolygon', coordinates: ps };
+	}
+	return geom;
 }
 function geomToGeoJSON(geom, tol = 0) {
 	if (!geom)
@@ -359,5 +383,5 @@ function normalizarFichaParcela(pinfo) {
 }
 
 
-export { lista, val, numIfn, etiquetaCodigo, decodePolyline, geomToGeoJSON, tolSimplificar, getMapaActivo, getCapaMapa, getMapaTesela,
+export { lista, val, numIfn, etiquetaCodigo, decodePolyline, geomToGeoJSON, tolSimplificar, tolCapa, simplificarGeoJSON, getMapaActivo, getCapaMapa, getMapaTesela,
 	normalizarTesela, normalizarInfoSpeciesProvincia, normalizarFichaParcela };

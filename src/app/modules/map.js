@@ -211,9 +211,12 @@ async function actualizarMapa() {
 	// hay cambio de capa si cambia el mapa o la capa del mapa o la del COS2018
 	// dic-26: capa de cada mapa; al cambiar, sólo se quitan las teselas de los mapas cuya capa cambia (así las del COS2018
 	// se quedan al cambiar de inventario)
-	const capasMapas = { [mapaActivo]: capaActiva? capaActiva.layer : null };
+	// (dic-26: una capa con "clave" es una versión simplificada de la geometría de su capa para pocos zooms; cambiar a ella o
+	// desde ella es un cambio de capa, para repintar las teselas con su geometría)
+	const idCapa = c => c? c.layer + (c.clave? ':' + c.clave : '') : null;
+	const capasMapas = { [mapaActivo]: idCapa(capaActiva) };
 	if (config.mapaPortugal)
-		capasMapas[config.mapaPortugal] = capaPortugal? capaPortugal.layer : null;
+		capasMapas[config.mapaPortugal] = idCapa(capaPortugal);
 	const capasPrevias = Sesion.capasMapas || {};
 	const mapasCambiados = new Set(Object.keys({ ...capasPrevias, ...capasMapas }).filter(m => capasPrevias[m] !== capasMapas[m]));
 	Sesion.capasMapas = capasMapas;
@@ -225,6 +228,8 @@ async function actualizarMapa() {
 		capa: capaActiva? capaActiva.layer : null,
 		// capa de cada mapa (para elegir la geometría de cada tesela)
 		capas: { [mapaActivo]: capaActiva? capaActiva.layer : null, [config.mapaPortugal]: capaPortugal? capaPortugal.layer : null },
+		// configuración de la capa de cada mapa (dic-26: para la geometría simplificada de las capas con "clave")
+		cfgCapas: { [mapaActivo]: capaActiva, [config.mapaPortugal]: capaPortugal },
 		mapasCambiados: mapasCambiados,
 		celdasMediadas: [],
 		teselasTotales: 1000, // para que no sea 0
