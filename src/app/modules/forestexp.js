@@ -71,7 +71,45 @@ function decodePolyline(str, precision = 6) {
 	}
 	return coords;
 }
-function geomToGeoJSON(geom) {
+// dic-26: simplificación (Douglas-Peucker) de un anillo [lng, lat] con tolerancia en grados de latitud (la longitud se escala
+// por el coseno de la latitud); si el anillo se queda en menos de 4 puntos, se deja como estaba
+function simplificarAnillo(anillo, tol) {
+	const n = anillo.length;
+	if (!(tol > 0) || n < 5)
+		return anillo;
+	const k = Math.cos(anillo[0][1] * Math.PI / 180), t2 = tol * tol;
+	const guardar = new Uint8Array(n);
+	guardar[0] = guardar[n - 1] = 1;
+	const pila = [0, n - 1];
+	while (pila.length) {
+		const b = pila.pop(), a = pila.pop();
+		const ax = anillo[a][0] * k, ay = anillo[a][1], dx = anillo[b][0] * k - ax, dy = anillo[b][1] - ay, L = dx * dx + dy * dy;
+		let dmax = 0, imax = -1;
+		for (let i = a + 1; i < b; i++) {
+			const px = anillo[i][0] * k - ax, py = anillo[i][1] - ay;
+			const t = L? Math.max(0, Math.min(1, (px * dx + py * dy) / L)) : 0;
+			const ex = t * dx - px, ey = t * dy - py, d = ex * ex + ey * ey;
+			if (d > dmax) { dmax = d; imax = i; }
+		}
+		if (dmax > t2 && imax > 0) {
+			guardar[imax] = 1;
+			pila.push(a, imax, imax, b);
+		}
+	}
+	const res = anillo.filter((_, i) => guardar[i]);
+	return res.length >= 4? res : anillo;
+}
+// tolerancia de simplificación (grados) de una capa de un mapa: "simplificar" = píxeles en el zoom máximo de la capa (dic-26: en
+// la L3, los bordes traían mucho más detalle del que se ve hasta el zoom 9: con medio píxel quedan un 29 % de los vértices, y el
+// pintado y el zoom de Leaflet van mucho más ligeros con las 30.000 teselas de toda España)
+function tolSimplificar(mapa, layer, lat = 40) {
+	const capa = mapa && config.mapas[mapa]? config.mapas[mapa].layers.find(c => c.layer === layer) : null;
+	if (!capa || !capa.simplificar)
+		return 0;
+	const mpx = 156543.03392 * Math.cos(lat * Math.PI / 180) / Math.pow(2, capa.zmax); // metros por píxel
+	return capa.simplificar * mpx / 111320;
+}
+function geomToGeoJSON(geom, tol = 0) {
 	if (!geom)
 		return undefined;
 	const polys = [];
@@ -80,7 +118,7 @@ function geomToGeoJSON(geom) {
 		for (const r of p.split(',')) {
 			if (r.length == 0)
 				continue;
-			const anillo = decodePolyline(r);
+			const anillo = simplificarAnillo(decodePolyline(r), tol);
 			if (anillo.length < 3)
 				continue;
 			// cierro el anillo si hace falta
@@ -321,5 +359,5 @@ function normalizarFichaParcela(pinfo) {
 }
 
 
-export { lista, val, numIfn, etiquetaCodigo, decodePolyline, geomToGeoJSON, getMapaActivo, getCapaMapa, getMapaTesela,
+export { lista, val, numIfn, etiquetaCodigo, decodePolyline, geomToGeoJSON, tolSimplificar, getMapaActivo, getCapaMapa, getMapaTesela,
 	normalizarTesela, normalizarInfoSpeciesProvincia, normalizarFichaParcela };

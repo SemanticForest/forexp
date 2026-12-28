@@ -5,7 +5,7 @@ import config from '../data/config.json';
 import { parse } from 'wkt';
 
 import { Datos, Crafts, Sesion } from '../main.js';
-import { lista, val, numIfn, geomToGeoJSON, getCapaMapa, getMapaTesela, normalizarTesela, normalizarInfoSpeciesProvincia, normalizarFichaParcela } from './forestexp.js';
+import { lista, val, numIfn, geomToGeoJSON, tolSimplificar, getCapaMapa, getMapaTesela, normalizarTesela, normalizarInfoSpeciesProvincia, normalizarFichaParcela } from './forestexp.js';
 import { pintarTeselas } from './patches.js';
 import { pintarParcelas } from './plots.js';
 import { pintarArboles } from './trees.js';
@@ -746,7 +746,7 @@ async function discoverPatchesInCell(objcell, sesion) {
 								const tesela = Datos.teselas[turi];
 								tesela.geometries = tesela.geometries || {};
 								if (!tesela.geometries[capa])
-									tesela.geometries[capa] = geomToGeoJSON(val(row, 'geom'));
+									tesela.geometries[capa] = geomToGeoJSON(val(row, 'geom'), tolSimplificar(mapa, capa, tesela.north));
 							}
 							// guardo la uri de la tesela
 							turis[turi] = true; // si turi estuviera repetida se sobre-escribiría

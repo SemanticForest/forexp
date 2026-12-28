@@ -1,6 +1,10 @@
 import config from '../data/config.json';
 import Mustache from 'mustache';
 
+// dic-26: las trazas de cada petición (red, caché, en vuelo) llenaban la consola (11 MB en una sesión larga, con URL de miles
+// de caracteres) y costaban tiempo; sólo salen con localStorage.feDepurar = '1' o con "depurar": true en config.json
+const DEPURAR = (() => { try { return config.depurar === true || localStorage.getItem('feDepurar') === '1'; } catch (e) { return false; } })();
+
 
 /////////////// SOLR
 
@@ -255,7 +259,7 @@ function CraftsAPI(craftsConfig) {
 	this.cacheandoAdhoc = async function(url, obj) {	
 		if (!datacache)
 			await this.initCache();
-		console.debug("cacheando ad hoc: " + url);
+		if (DEPURAR) console.debug("cacheando ad hoc: " + url);
 		// dic-26: si no cabe (cuota del navegador), sólo aviso
 		await datacache.put(url, new Response(JSON.stringify(obj)))
 			.catch(err => console.warn('No se pudo guardar en la caché: ' + url.slice(0, 120), err));
@@ -272,7 +276,7 @@ function CraftsAPI(craftsConfig) {
 	this.getCacheData = async function(url, cachinfo) {
 		const cacheresp = await datacache.match(url);
 		if (cacheresp) {
-			console.debug("cacheado: " + url);
+			if (DEPURAR) console.debug("cacheado: " + url);
 			if (cachinfo)
 				cachinfo.urlsCache.push(1);
 			const datos = await cacheresp.json();
@@ -380,7 +384,7 @@ function CraftsAPI(craftsConfig) {
 			// pido emparejamiento
 			const cacheresp = await datacache.match(url);
 			if (cacheresp) {
-				console.debug("cacheado: " + url);
+				if (DEPURAR) console.debug("cacheado: " + url);
 				if (cachinfo)
 					cachinfo.urlsCache.push(1);
 				const datos = await cacheresp.json();
@@ -395,13 +399,13 @@ function CraftsAPI(craftsConfig) {
 		
 		// voy a la red (o me sumo a la petición en vuelo)
 		if (!ev) {
-			console.debug("red: " + url);
+			if (DEPURAR) console.debug("red: " + url);
 			if (cachinfo)
 				cachinfo.urlsRed.push(1);
 			ev = lanzarPeticion(url, nocachear);
 		}
 		else
-			console.debug("en vuelo: " + url);
+			if (DEPURAR) console.debug("en vuelo: " + url);
 		return esperarPeticion(url, ev, signal);
 	}
 }

@@ -74,6 +74,7 @@
 	},
 	"degreesStep6": 4, // dic-26: celdas más pequeñas (antes 8): se cargan menos teselas fuera de la vista
 	"minAreaPx": 1, // dic-26: en las capas con "areamin" no se pintan las teselas de menos de minAreaPx píxeles en el zoom actual
+	// (dic-26: "simplificar" en una capa de un mapa: tolerancia de simplificación de los bordes, en píxeles de su zoom máximo)
 	"zonasValidas": [
 		[ [43.795, -9.600], [36.000, 4.500] ],
 		[ [29.450, -18.166], [27.636, -13.410] ]
@@ -196,8 +197,8 @@
 			"prefix": 'https://datos.iepnb.es/recurso/sector-publico/medio-ambiente/mfe50/patch/',
 			"taxa": 'ifn3',
 			"layers": [
-				{ "layer": 3, "zmin": 4, "zmax": 9, "areamin": false },
-				{ "layer": 2, "zmin": 10, "zmax": 12, "areamin": 2 },
+				{ "layer": 3, "zmin": 4, "zmax": 9, "areamin": false, "simplificar": 0.5 },
+				{ "layer": 2, "zmin": 10, "zmax": 12, "areamin": 3 },
 				{ "layer": 1, "zmin": 13, "zmax": 14, "areamin": false },
 				{ "layer": 0, "zmin": 15, "zmax": 25, "areamin": false }
 			]
@@ -208,8 +209,8 @@
 			"prefix": 'https://datos.iepnb.es/recurso/sector-publico/medio-ambiente/mfe25/patch/',
 			"taxa": 'ifn4',
 			"layers": [
-				{ "layer": 3, "zmin": 4, "zmax": 9, "areamin": false },
-				{ "layer": 2, "zmin": 10, "zmax": 12, "areamin": 2 },
+				{ "layer": 3, "zmin": 4, "zmax": 9, "areamin": false, "simplificar": 0.5 },
+				{ "layer": 2, "zmin": 10, "zmax": 12, "areamin": 3 },
 				{ "layer": 1, "zmin": 13, "zmax": 14, "areamin": false },
 				{ "layer": 0, "zmin": 15, "zmax": 25, "areamin": false }
 			]
@@ -220,8 +221,8 @@
 			"prefix": 'https://datos.iepnb.es/recurso/sector-publico/medio-ambiente/mca/patch/',
 			"taxa": 'ifn2',
 			"layers": [
-				{ "layer": 3, "zmin": 4, "zmax": 9, "areamin": false },
-				{ "layer": 2, "zmin": 10, "zmax": 12, "areamin": 2 },
+				{ "layer": 3, "zmin": 4, "zmax": 9, "areamin": false, "simplificar": 0.5 },
+				{ "layer": 2, "zmin": 10, "zmax": 12, "areamin": 3 },
 				{ "layer": 1, "zmin": 13, "zmax": 14, "areamin": false },
 				{ "layer": 0, "zmin": 15, "zmax": 25, "areamin": false }
 			]
@@ -233,8 +234,8 @@
 			"taxa": 'ifn3',
 			"zona": [ [42.2, -9.6], [36.9, -6.15] ],
 			"layers": [
-				{ "layer": 3, "zmin": 4, "zmax": 9, "areamin": false },
-				{ "layer": 2, "zmin": 10, "zmax": 12, "areamin": 2 },
+				{ "layer": 3, "zmin": 4, "zmax": 9, "areamin": false, "simplificar": 0.5 },
+				{ "layer": 2, "zmin": 10, "zmax": 12, "areamin": 3 },
 				{ "layer": 1, "zmin": 13, "zmax": 14, "areamin": false },
 				{ "layer": 0, "zmin": 15, "zmax": 25, "areamin": false }
 			]
