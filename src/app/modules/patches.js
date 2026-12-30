@@ -177,6 +177,7 @@ function coincidenciasTaxones(tesela, tesusos) {
 	return coinc;
 }
 // dic-26: las expuris se miran en un Set (conjuntoExpuris, de taxons.js): con includes, pintar con un taxón grande era muy lento
+const TESELAS_SIN_USO_AVISADAS = new Set();
 function colorTesela(tesela, esBorde, comoMapaNormal) {
 	// capa satélite (por el cambio de color desde taxon); comoMapaNormal: el color del mapa normal (dic-26, para los velos de satélite)
 	if (!comoMapaNormal && Sesion.estado.mapType === config.mapConfig.mapType[1]) // capa satélite
@@ -185,8 +186,12 @@ function colorTesela(tesela, esBorde, comoMapaNormal) {
 	// caso por defecto
 	// ¿hay uso?
 	if (tesela.soilUse == undefined || Datos.usos[config.forestuse] == undefined) {
-		if (tesela.soilUse == undefined)
+		// dic-26: las teselas del MCA sin uso son de la fuente (Bizkaia y otras once sin atributos, y los grupos que forman en
+		// L2 y L3; ver INCIDENCIAS.md del MCA): se pintan sin datos y sin aviso. Las demás avisan una sola vez cada una
+		if (tesela.soilUse == undefined && tesela.mapa !== 'mca' && !TESELAS_SIN_USO_AVISADAS.has(tesela.iri)) {
+			TESELAS_SIN_USO_AVISADAS.add(tesela.iri);
 			console.warn("PROBLEMA CON USO DE TESELA "+tesela.iri);
+		}
 		if (Datos.usos[config.forestuse] == undefined)
 			console.warn("PROBLEMA CON LOS DATOS DE USOS DEL DATASET");
 		// devuelvo un color, en cualquier caso

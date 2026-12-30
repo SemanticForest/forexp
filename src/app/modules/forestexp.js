@@ -211,9 +211,14 @@ function normalizarTesela(tesela, dato) {
 		infos = lista(dato.speciesInfo).map(s => ({ species: s.species, percOccupation: 10 * (s.occupancyTenths || 0),
 			devStage: etiquetaCodigo(s.developmentStage) }));
 	else if (dato.species) {
-		const sps = lista(dato.species);
-		if (sps.length > 0 && sps.every(s => typeof s === 'string')) // MCA (L0 y L1): especies del estrato, sin ocupación
-			infos = sps.map(s => ({ species: s, percOccupation: 100 / sps.length, sinPorcentaje: true }));
+		const sps = lista(dato.species).filter(s => s != null);
+		// MCA (L0 y L1): especies del estrato, sin ocupación. Desde dic-26 llegan como filas {species, order}, con su orden
+		// en ESPE (antes, IRIs sueltas): se reparten por igual, como antes, y en ese orden
+		const sinOcupacion = s => typeof s === 'string' || (typeof s === 'object' && s.order != null && s.percentage == null && s.occupancy == null);
+		if (sps.length > 0 && sps.every(sinOcupacion))
+			infos = sps.map(s => typeof s === 'string' ? { species: s, order: 0 } : s)
+				.sort((a, b) => (a.order || 0) - (b.order || 0))
+				.map(s => ({ species: s.species, percOccupation: 100 / sps.length, sinPorcentaje: true }));
 		else // MFE25 (occupancy, %) y teselas agregadas (percentage)
 			infos = sps.filter(s => s && typeof s === 'object').map(s => ({ species: s.species,
 				percOccupation: s.percentage != null ? s.percentage : (s.occupancy || 0), devStage: etiquetaCodigo(s.standDevelopment) }));
